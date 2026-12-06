@@ -55,13 +55,6 @@ jobs:
             exit 0
           fi
 
-          if [[ "${{ github.event_name }}" == "pull_request" ]] \
-              && [[ "${{ github.event.action }}" == "edited" ]] \
-              && [[ "${{ github.event.sender.login }}" == "coderabbitai[bot]" ]]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Pull request CI skipped: CodeRabbit description edit (review metadata only)"
-            exit 0
-          fi
           if [[ "${{ github.event_name }}" == "push" ]]; then
             BRANCH="${GITHUB_REF#refs/heads/}"
             PR_COUNT=0
