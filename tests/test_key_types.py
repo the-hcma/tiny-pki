@@ -37,7 +37,7 @@ from tiny_pki.store import CertificateStore
 _EC_CA = generate_ca_certificate("EC CA", key_type="ec-p256")
 _RSA_CA = generate_ca_certificate("RSA CA", key_size=2048)
 _P384_CA = generate_ca_certificate("P-384 CA", key_type="ec-p384")
-_CAS = {"ec-p256": _EC_CA, "ec-p384": _P384_CA, "rsa": _RSA_CA}
+_CAS: dict[KeyType, tuple[bytes, bytes]] = {"ec-p256": _EC_CA, "ec-p384": _P384_CA, "rsa": _RSA_CA}
 _CURVES = {"ec-p256": ec.SECP256R1, "ec-p384": ec.SECP384R1}
 _PAIRS: list[tuple[KeyType, KeyType]] = [(ca, leaf) for ca in KEY_TYPES for leaf in KEY_TYPES]
 
@@ -97,7 +97,7 @@ def test_a_p384_signer_uses_sha384_and_the_others_sha256() -> None:
     }
     for ca_type, (ca_cert, ca_key) in _CAS.items():
         size = 2048 if ca_type == "rsa" else None  # a small RSA root keeps the test quick
-        _assert_key(ca_cert, ca_type)  # type: ignore[arg-type]
+        _assert_key(ca_cert, ca_type)
         client, _ = generate_client_certificate(ca_cert, ca_key, "alice", key_size=2048)
         server, _ = generate_server_certificate(ca_cert, ca_key, "api.home", ["api.home"], key_size=2048)
         for pem in (ca_cert, client, server):
