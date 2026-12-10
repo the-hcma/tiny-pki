@@ -12,6 +12,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.hazmat.primitives.serialization import pkcs12
+from cryptography.x509 import ocsp
 from cryptography.x509.oid import SignatureAlgorithmOID
 from hamcrest import assert_that, calling, contains_string, equal_to, instance_of, is_, raises
 from pytest import CaptureFixture
@@ -25,6 +26,8 @@ from tiny_pki import (
     generate_ca_certificate,
     generate_client_certificate,
     generate_crl,
+    generate_intermediate_ca_certificate,
+    generate_ocsp_response_for_certificate,
     generate_pkcs12,
     generate_server_certificate,
 )
@@ -93,6 +96,7 @@ def test_a_p384_signer_uses_sha384_and_the_others_sha256() -> None:
         "rsa": SignatureAlgorithmOID.RSA_WITH_SHA256,
     }
     for ca_type, (ca_cert, ca_key) in _CAS.items():
+        size = 2048 if ca_type == "rsa" else None  # a small RSA root keeps the test quick
         _assert_key(ca_cert, ca_type)  # type: ignore[arg-type]
         client, _ = generate_client_certificate(ca_cert, ca_key, "alice", key_size=2048)
         server, _ = generate_server_certificate(ca_cert, ca_key, "api.home", ["api.home"], key_size=2048)
@@ -100,6 +104,13 @@ def test_a_p384_signer_uses_sha384_and_the_others_sha256() -> None:
             assert_that((ca_type, _cert(pem).signature_algorithm_oid), equal_to((ca_type, expected[ca_type])))
         crl = x509.load_pem_x509_crl(generate_crl(ca_cert, ca_key, []))
         assert_that((ca_type, crl.signature_algorithm_oid), equal_to((ca_type, expected[ca_type])))
+        response = ocsp.load_der_ocsp_response(
+            generate_ocsp_response_for_certificate(ca_cert, ca_key, client, revoked_entries=[])
+        )
+        assert_that((ca_type, response.signature_algorithm_oid), equal_to((ca_type, expected[ca_type])))
+        root_cert, root_key = generate_ca_certificate(f"{ca_type} root", key_type=ca_type, path_length=1, key_size=size)
+        intermediate, _ = generate_intermediate_ca_certificate(root_cert, root_key, "issuing", key_size=2048)
+        assert_that((ca_type, _cert(intermediate).signature_algorithm_oid), equal_to((ca_type, expected[ca_type])))
 
 
 @pytest.mark.parametrize(("ca_type", "leaf_type"), _PAIRS)

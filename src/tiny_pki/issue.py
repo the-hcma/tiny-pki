@@ -92,7 +92,7 @@ def generate_ca_certificate(
     period stays exactly ``validity_days``.
 
     ``key_type`` is ``"rsa"`` (``key_size`` bits, default ``DEFAULT_CA_KEY_SIZE``)
-    or ``"ec-p256"`` (ECDSA P-256; ``key_size`` must be omitted). The CA and its
+    or ``"ec-p384"`` / ``"ec-p256"`` (ECDSA; ``key_size`` must be omitted). The CA and its
     leaves may use different key types.
 
     Returns:
@@ -100,7 +100,7 @@ def generate_ca_certificate(
 
     Raises:
         TinyPkiError: If ``key_type`` is unknown, ``key_size`` is not in
-            ``ALLOWED_KEY_SIZES`` (or is given for ``"ec-p256"``), a name is
+            ``ALLOWED_KEY_SIZES`` (or is given for an EC type), a name is
             empty, too long, or contains control characters, a permitted subtree
             is invalid, or ``path_length`` is not 0 or 1.
     """
@@ -268,7 +268,7 @@ def sign_client_csr(
     certificate.
 
     The CSR must carry a valid self-signature using SHA-256, SHA-384, or SHA-512,
-    and an RSA key of an ``ALLOWED_KEY_SIZES`` size or an ECDSA P-256 key.
+    and an RSA key of an ``ALLOWED_KEY_SIZES`` size or an ECDSA P-384 or P-256 key.
 
     Returns:
         The certificate in PEM format.
