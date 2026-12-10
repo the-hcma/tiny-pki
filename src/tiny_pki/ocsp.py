@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509 import ocsp
 
-from tiny_pki._keys import load_ca_private_key
+from tiny_pki._keys import load_ca_private_key, signature_hash
 from tiny_pki.constants import CLOCK_SKEW_BACKDATE, DEFAULT_OCSP_VALIDITY_DAYS, MAX_OCSP_VALIDITY_DAYS
 from tiny_pki.errors import TinyPkiError
 
@@ -91,7 +91,7 @@ def generate_ocsp_response(
         pass
     else:
         builder = builder.add_extension(nonce, critical=False)
-    response = builder.responder_id(ocsp.OCSPResponderEncoding.HASH, ca_cert).sign(ca_key, hashes.SHA256())
+    response = builder.responder_id(ocsp.OCSPResponderEncoding.HASH, ca_cert).sign(ca_key, signature_hash(ca_key))
     return response.public_bytes(serialization.Encoding.DER)
 
 

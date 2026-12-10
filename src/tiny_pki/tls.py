@@ -153,7 +153,7 @@ def _require_matching_key(cert_pem: bytes, key_pem: bytes) -> None:
     except ValueError as exc:
         if isinstance(exc, TinyPkiError):
             raise
-        raise TinyPkiError("Expected an unencrypted RSA or ECDSA P-256 PEM private key in key_pem") from None
+        raise TinyPkiError("Expected an unencrypted RSA or ECDSA P-256/P-384 PEM private key in key_pem") from None
     if key.public_key().public_bytes(*_SPKI) != leaf.public_key().public_bytes(*_SPKI):
         raise TinyPkiError("Expected the private key to match the certificate's public key")
 

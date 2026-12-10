@@ -9,6 +9,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
+from tiny_pki._keys import ec_key_type
 from tiny_pki.constants import ALLOWED_KEY_SIZES
 from tiny_pki.errors import TinyPkiError
 
@@ -136,18 +137,16 @@ def require_signable_public_key(csr: x509.CertificateSigningRequest) -> PublicKe
         raise TinyPkiError(f"Expected a CSR tiny-pki can sign, but {'; '.join(problems)}")
     key = csr.public_key()
     if not isinstance(key, (rsa.RSAPublicKey, ec.EllipticCurvePublicKey)):
-        raise TinyPkiError(f"Expected an RSA or ECDSA P-256 public key in the CSR, got {type(key).__name__}")
+        raise TinyPkiError(f"Expected an RSA or ECDSA P-256/P-384 public key in the CSR, got {type(key).__name__}")
     return key
 
 
 def describe_public_key(key: object) -> tuple[str, int | None]:
-    """Return ``(key_type, rsa_key_size)`` for display: ``("rsa", 3072)``, ``("ec-p256", None)``, or a description."""
+    """Return ``(key_type, rsa_key_size)`` for display: ``("rsa", 3072)``, ``("ec-p384", None)``, or a description."""
     if isinstance(key, rsa.RSAPublicKey):
         return "rsa", key.key_size
     if isinstance(key, ec.EllipticCurvePublicKey):
-        if isinstance(key.curve, ec.SECP256R1):
-            return "ec-p256", None
-        return f"ec ({key.curve.name})", None
+        return ec_key_type(key.curve) or f"ec ({key.curve.name})", None
     return type(key).__name__, None
 
 
@@ -173,7 +172,7 @@ def _public_key_problem(csr: x509.CertificateSigningRequest) -> str | None:
             return f"its RSA public exponent is {exponent}; expected {_RSA_PUBLIC_EXPONENT}"
         return None
     if isinstance(key, ec.EllipticCurvePublicKey):
-        if not isinstance(key.curve, ec.SECP256R1):
-            return f"its EC key is on {key.curve.name}; expected P-256 (secp256r1)"
+        if not ec_key_type(key.curve):
+            return f"its EC key is on {key.curve.name}; expected P-384 (secp384r1) or P-256 (secp256r1)"
         return None
-    return f"its {type(key).__name__} key is not supported; expected RSA or ECDSA P-256"
+    return f"its {type(key).__name__} key is not supported; expected RSA or ECDSA P-256/P-384"

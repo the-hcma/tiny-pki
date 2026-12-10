@@ -13,7 +13,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import AuthorityInformationAccessOID, ExtendedKeyUsageOID, NameOID
 
@@ -25,7 +25,13 @@ from tiny_pki._csr import (
     require_signable_public_key,
     unsupported_requested_sans,
 )
-from tiny_pki._keys import PrivateKey, generate_private_key, load_ca_private_key, require_key_params
+from tiny_pki._keys import (
+    PrivateKey,
+    generate_private_key,
+    load_ca_private_key,
+    require_key_params,
+    signature_hash,
+)
 from tiny_pki.constants import (
     APPLE_MAX_SERVER_VALIDITY_DAYS,
     CLOCK_SKEW_BACKDATE,
@@ -102,7 +108,7 @@ def generate_ca_certificate(
     organization_name = normalize_subject_attribute(
         organization_name, "organization_name", max_length=MAX_ORGANIZATION_NAME_LENGTH
     )
-    rsa_key_size = require_key_params(key_type, key_size, default_size=DEFAULT_CA_KEY_SIZE)
+    key_params = require_key_params(key_type, key_size, default_size=DEFAULT_CA_KEY_SIZE)
     _require_validity_days(validity_days)
     if isinstance(path_length, bool) or path_length not in (0, 1):
         raise TinyPkiError(
@@ -111,7 +117,7 @@ def generate_ca_certificate(
         )
     subtrees = [_permitted_subtree(entry) for entry in permitted_subtrees or []]
 
-    key = generate_private_key(rsa_key_size)
+    key = generate_private_key(key_params)
     subject = issuer = x509.Name(
         [
             x509.NameAttribute(NameOID.COMMON_NAME, common_name),
@@ -147,7 +153,7 @@ def generate_ca_certificate(
             critical=True,
         )
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
-        .sign(key, hashes.SHA256())
+        .sign(key, signature_hash(key))
     )
     return _pem_pair(cert, key)
 
@@ -205,7 +211,7 @@ def generate_client_certificate(
     common_name = normalize_subject_attribute(common_name, "common_name", max_length=MAX_COMMON_NAME_LENGTH)
     if not allow_dn_special_chars:
         _require_plain_common_name(common_name)
-    rsa_key_size = require_key_params(key_type, key_size, default_size=DEFAULT_LEAF_KEY_SIZE)
+    key_params = require_key_params(key_type, key_size, default_size=DEFAULT_LEAF_KEY_SIZE)
     _require_validity_days(validity_days)
     ocsp_url = _ocsp_url(ocsp_url)
     crl_url = _crl_url(crl_url)
@@ -219,7 +225,7 @@ def generate_client_certificate(
     not_before, not_after = _leaf_validity_window(
         ca_cert, validity_days, kind="client", allow_long_validity=allow_long_validity, warn=pending_warnings
     )
-    client_key = generate_private_key(rsa_key_size)
+    client_key = generate_private_key(key_params)
     cert = _client_certificate(
         ca_cert,
         ca_key,
@@ -350,7 +356,7 @@ def generate_server_certificate(
     common_name = normalize_subject_attribute(common_name, "common_name", max_length=MAX_COMMON_NAME_LENGTH)
     if not allow_dn_special_chars:
         _require_plain_common_name(common_name)
-    rsa_key_size = require_key_params(key_type, key_size, default_size=DEFAULT_LEAF_KEY_SIZE)
+    key_params = require_key_params(key_type, key_size, default_size=DEFAULT_LEAF_KEY_SIZE)
     _require_validity_days(validity_days)
     ocsp_url = _ocsp_url(ocsp_url)
     crl_url = _crl_url(crl_url)
@@ -370,7 +376,7 @@ def generate_server_certificate(
     not_before, not_after = _leaf_validity_window(
         ca_cert, validity_days, kind="server", allow_long_validity=allow_long_validity, warn=pending_warnings
     )
-    server_key = generate_private_key(rsa_key_size)
+    server_key = generate_private_key(key_params)
     cert = _server_certificate(
         ca_cert,
         ca_key,
@@ -525,7 +531,7 @@ def generate_intermediate_ca_certificate(
             issuer's, or the certificate would outlive the issuer.
     """
     common_name = normalize_subject_attribute(common_name, "common_name", max_length=MAX_COMMON_NAME_LENGTH)
-    rsa_key_size = require_key_params(key_type, key_size, default_size=DEFAULT_CA_KEY_SIZE)
+    key_params = require_key_params(key_type, key_size, default_size=DEFAULT_CA_KEY_SIZE)
     _require_validity_days(validity_days)
     issuer_cert = x509.load_pem_x509_certificate(issuer_cert_pem)
     _require_can_sign_intermediate(issuer_cert)
@@ -533,7 +539,7 @@ def generate_intermediate_ca_certificate(
     issuer_key = load_ca_private_key(issuer_cert, issuer_key_pem)
     org = _leaf_organization(issuer_cert, organization_name)
     not_before, not_after = _intermediate_validity_window(issuer_cert, validity_days)
-    key = generate_private_key(rsa_key_size)
+    key = generate_private_key(key_params)
     cert = _intermediate_certificate(
         issuer_cert,
         issuer_key,
@@ -769,7 +775,7 @@ def _client_certificate(
         builder = builder.add_extension(
             x509.SubjectAlternativeName([x509.UniformResourceIdentifier(uri_san)]), critical=False
         )
-    return _with_crl_url(_with_ocsp_url(builder, ocsp_url), crl_url).sign(ca_key, hashes.SHA256())
+    return _with_crl_url(_with_ocsp_url(builder, ocsp_url), crl_url).sign(ca_key, signature_hash(ca_key))
 
 
 def _cn_dns_id(common_name: str) -> str | None:
@@ -934,7 +940,7 @@ def _intermediate_certificate(
         )
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(public_key), critical=False)
         .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(issuer_key.public_key()), critical=False)
-        .sign(issuer_key, hashes.SHA256())
+        .sign(issuer_key, signature_hash(issuer_key))
     )
 
 
@@ -1243,7 +1249,7 @@ def _server_certificate(
             critical=False,
         )
     )
-    return _with_crl_url(_with_ocsp_url(builder, ocsp_url), crl_url).sign(ca_key, hashes.SHA256())
+    return _with_crl_url(_with_ocsp_url(builder, ocsp_url), crl_url).sign(ca_key, signature_hash(ca_key))
 
 
 def _server_sans(

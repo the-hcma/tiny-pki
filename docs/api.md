@@ -1,6 +1,6 @@
 # Library API
 
-Everything below is importable from `tiny_pki` unless noted. All certificates and keys are **PEM `bytes`**; private keys must be **unencrypted** RSA or ECDSA P-256 PEM (decrypt before calling — see [`security.md`](security.md)). Invalid input raises `TinyPkiError` (a `ValueError`) with the expected and actual values in the message; see [Errors and warnings](#errors-and-warnings).
+Everything below is importable from `tiny_pki` unless noted. All certificates and keys are **PEM `bytes`**; private keys must be **unencrypted** RSA or ECDSA (P-256 or P-384) PEM (decrypt before calling — see [`security.md`](security.md)). Invalid input raises `TinyPkiError` (a `ValueError`) with the expected and actual values in the message; see [Errors and warnings](#errors-and-warnings).
 
 The library needs only `cryptography` (`pip install tiny-pki`); none of the modules below import the CLI's `prompt-toolkit`, which is installed only with the `tiny-pki[cli]` extra. The command-line tool is documented in [cli.md](cli.md).
 
@@ -22,8 +22,8 @@ The library needs only `cryptography` (`pip install tiny-pki`); none of the modu
 Key types (`KEY_TYPES`):
 
 - `key_type="rsa"` (the default, `DEFAULT_KEY_TYPE`): `key_size` is one of `ALLOWED_KEY_SIZES` (`2048`, `3072`, `4096`); omitted, it is `DEFAULT_CA_KEY_SIZE` (4096) for the CA and `DEFAULT_LEAF_KEY_SIZE` (3072) for leaves.
-- `key_type="ec-p256"`: ECDSA on NIST P-256. Leave `key_size` out; passing one raises `TinyPkiError`. ECDSA leaves carry `digitalSignature` without `keyEncipherment` in Key Usage (RFC 8813); RSA leaves keep both.
-- The CA and its leaves may use different key types (an RSA CA can sign EC leaves and the other way round). Certificates and CRLs are signed with SHA-256 either way.
+- `key_type="ec-p384"` or `"ec-p256"`: ECDSA on NIST P-384 or P-256. Leave `key_size` out; passing one raises `TinyPkiError`. ECDSA leaves carry `digitalSignature` without `keyEncipherment` in Key Usage (RFC 8813); RSA leaves keep both.
+- The CA and its leaves may use different key types (an RSA CA can sign EC leaves and the other way round). Certificates, CRLs and OCSP responses are signed with SHA-256, or SHA-384 when the signing key is P-384.
 - Every function that takes `ca_key_pem` refuses a key that does not match `ca_cert_pem`. See [security.md](security.md#key-types-sizes-and-validity) for choosing between them.
 
 Every default and its rationale is listed in [`defaults.md`](defaults.md).
@@ -87,14 +87,14 @@ A root created with `path_length=1` can sign intermediate CAs, which sign leaves
 - Only the CSR's public key is used. `common_name`, the organization, the validity window, and every extension come from the CA side exactly as in `generate_client_certificate` / `generate_server_certificate`, so the result is indistinguishable apart from key origin, and the same name, Name Constraints, and lifetime checks apply.
 - A different CN in the CSR's subject and any extensions it requests (`BasicConstraints(ca=True)`, other extended key usages, and, for clients, SANs) are ignored, each with a `TinyPkiWarning` emitted after issuance. A CSR therefore cannot obtain a CA certificate, a certificate of the other kind, or choose its own identity.
 - `sign_server_csr` takes its SANs from `san_entries` and the CN (`include_common_name_in_sans`), as `generate_server_certificate` does. The DNS names and IP addresses the CSR requests are added only with `include_csr_sans=True`; otherwise any not already covered are ignored with a `TinyPkiWarning`. Accepted CSR SANs are normalized and must satisfy the CA's Name Constraints. Requested SANs of any other type (URI, email, otherName, ...) are always ignored with a `TinyPkiWarning`, since server certificates carry only DNS and IP SANs.
-- The CSR must carry a valid self-signature using SHA-256, SHA-384, or SHA-512, and an RSA key of an `ALLOWED_KEY_SIZES` size with public exponent 65537 or an ECDSA P-256 key; anything else raises `TinyPkiError` listing every problem.
+- The CSR must carry a valid self-signature using SHA-256, SHA-384, or SHA-512, and an RSA key of an `ALLOWED_KEY_SIZES` size with public exponent 65537 or an ECDSA P-256 or P-384 key; anything else raises `TinyPkiError` listing every problem.
 
 `inspect_csr(csr_pem)` summarizes a CSR without signing it and returns a `CsrSummary`:
 
 | Field | Meaning |
 | --- | --- |
 | `subject`, `common_name`, `sans` | what the CSR asks for (RFC 4514 subject string, its CN or `None`, DNS and IP SANs) |
-| `key_type`, `key_size` | `"rsa"` with its size, `"ec-p256"` with `None`, or a description of an unsupported key |
+| `key_type`, `key_size` | `"rsa"` with its size, `"ec-p256"` or `"ec-p384"` with `None`, or a description of an unsupported key |
 | `signature_hash` | e.g. `"sha256"`, or `None` when unknown |
 | `public_key_fingerprint` | SHA-256 of the DER SubjectPublicKeyInfo, colon-separated upper-case hex: compare it with the device owner out of band |
 | `requested_extensions` | extension class names (or dotted OIDs) the CSR requests, all ignored when signing (except SANs a server signing accepts) |
@@ -195,7 +195,7 @@ Expiry and validity checks for alerting (`tiny_pki.check`, re-exported from `tin
 | `DEFAULT_OCSP_VALIDITY_DAYS` | `7`: OCSP response lifetime for `generate_ocsp_response*` and a store's stapling responses until set |
 | `DEFAULT_ORGANIZATION_NAME` | `"tiny-pki"` |
 | `DEFAULT_SERVER_VALIDITY_DAYS` | `90` |
-| `KEY_TYPES` | `("rsa", "ec-p256")`; the `KeyType` literal type names the same values |
+| `KEY_TYPES` | `("rsa", "ec-p256", "ec-p384")`; the `KeyType` literal type names the same values |
 | `MAX_CA_WARNING_DAYS` | `180` |
 | `MAX_CLIENT_VALIDITY_DAYS` | `825` |
 | `MAX_LEAF_WARNING_DAYS` | `30` |
@@ -209,7 +209,7 @@ Expiry and validity checks for alerting (`tiny_pki.check`, re-exported from `tin
 
 ## Errors and warnings
 
-`TinyPkiError` (a subclass of `ValueError`, so `except ValueError` keeps working) is raised for every input or policy rejection in `issue`, `revoke`, `bundle`, `names`, `check`, and `secrets`: a bad key size, name, or SAN, a leaf that would outlive its CA, a name-constraint violation, a short PKCS#12 password or Fernet secret, a key that is not an unencrypted RSA or P-256 key or does not match the CA certificate, a naive datetime, and so on. Its message says what was expected and what was received and never contains key material, so it is safe to show to end users.
+`TinyPkiError` (a subclass of `ValueError`, so `except ValueError` keeps working) is raised for every input or policy rejection in `issue`, `revoke`, `bundle`, `names`, `check`, and `secrets`: a bad key size, name, or SAN, a leaf that would outlive its CA, a name-constraint violation, a short PKCS#12 password or Fernet secret, a key that is not an unencrypted RSA, P-256 or P-384 key or does not match the CA certificate, a naive datetime, and so on. Its message says what was expected and what was received and never contains key material, so it is safe to show to end users.
 
 Other `ValueError`s still come from `cryptography` itself, for example PEM or DER input that cannot be parsed at all or a wrong password when loading a PKCS#12 bundle; `tiny_pki.store` also raises plain `ValueError`, `KeyError`, and `FileNotFoundError` for store operations.
 
@@ -259,7 +259,7 @@ from tiny_pki.tls import client_context, server_context
 | `server_context(cert_pem, key_pem, ca_cert_pem, *, crl_pem=None, client_cert="required", crl_check=None, max_tls_version=None)` | `ssl.SSLContext` (`PROTOCOL_TLS_SERVER`) presenting `cert_pem` and verifying client certificates against `ca_cert_pem` |
 | `client_context(cert_pem, key_pem, ca_cert_pem, *, server_hostname_check=True, max_tls_version=None)` | `ssl.SSLContext` (`PROTOCOL_TLS_CLIENT`) presenting `cert_pem` and verifying the server against `ca_cert_pem` |
 
-- `cert_pem` is the leaf, optionally followed by intermediate CA certificates; `key_pem` must be an unencrypted RSA or ECDSA P-256 key matching it. `ca_cert_pem` holds one or more trusted CA certificates. System CAs are never loaded, so only your CA is trusted.
+- `cert_pem` is the leaf, optionally followed by intermediate CA certificates; `key_pem` must be an unencrypted RSA or ECDSA (P-256 or P-384) key matching it. `ca_cert_pem` holds one or more trusted CA certificates. System CAs are never loaded, so only your CA is trusted.
 - `client_cert` is `"required"` (the default), `"optional"` or `"none"`. With `crl_pem` (one or more PEM CRLs, such as a store's `public/crl.pem`), revoked client certificates are refused. `crl_check` then defaults to `"leaf"`; `"chain"` also checks intermediate CAs and needs a CRL from every CA in the chain. `crl_check="leaf"` or `"chain"` without `crl_pem`, `crl_check="none"` with it, or `crl_pem` with `client_cert="none"` raise `TinyPkiError` rather than silently skip the check. Load a fresh context after each CRL publish.
 - The minimum version is TLS 1.2; `max_tls_version` (`ssl.TLSVersion.TLSv1_2` or later) caps it. Clients check the server's SANs against the `server_hostname` they connect with unless `server_hostname_check=False`; the certificate is verified either way.
 - The CA certificates load from memory (`cadata`). `load_cert_chain` only reads files, and `cadata` silently ignores CRLs, so the certificate, key and CRL are written to a temporary directory (mode `0700`, files `0600`) that is removed before the call returns or raises.
