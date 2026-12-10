@@ -1623,8 +1623,8 @@ def _parse_key_options(flags: dict[str, str]) -> tuple[KeyType, int | None]:
         raise ValueError(f"Expected --key-type in {', '.join(KEY_TYPES)}, got {flags['key-type']!r}")
     if "key-size" not in flags:
         return raw_type, None
-    if raw_type == "ec-p256":
-        raise ValueError("Expected no --key-size with --key-type ec-p256 (P-256 has a fixed size)")
+    if raw_type.startswith("ec-"):
+        raise ValueError(f"Expected no --key-size with --key-type {raw_type} (an EC curve has a fixed size)")
     try:
         return raw_type, int(flags["key-size"].strip())
     except ValueError as exc:

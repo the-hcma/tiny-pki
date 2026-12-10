@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
-from tiny_pki._keys import load_ca_private_key
+from tiny_pki._keys import load_ca_private_key, signature_hash
 from tiny_pki.constants import CLOCK_SKEW_BACKDATE, DEFAULT_CRL_VALIDITY_DAYS, MAX_VALIDITY_DAYS
 from tiny_pki.errors import TinyPkiError
 
@@ -68,7 +68,7 @@ def generate_crl(
         )
         builder = builder.add_revoked_certificate(revoked_cert)
 
-    crl = builder.sign(ca_key, hashes.SHA256())
+    crl = builder.sign(ca_key, signature_hash(ca_key))
     return crl.public_bytes(serialization.Encoding.PEM)
 
 

@@ -150,6 +150,16 @@ def _tampered_signature() -> bytes:
     return bytes(der)
 
 
+def test_a_p384_csr_is_signed_and_described() -> None:
+    csr_pem = _csr(ec.generate_private_key(ec.SECP384R1()))
+    summary = inspect_csr(csr_pem)
+    assert_that((summary.key_type, summary.key_size, list(summary.problems)), equal_to(("ec-p384", None, [])))
+    certificate = _sign(csr_pem)
+    key = certificate.public_key()
+    assert isinstance(key, ec.EllipticCurvePublicKey)
+    assert_that(key.curve.name, equal_to("secp384r1"))
+
+
 @pytest.mark.parametrize(
     ("make_csr", "message"),
     [
@@ -158,10 +168,10 @@ def _tampered_signature() -> bytes:
         (lambda: _csr(algorithm=hashes.SHA224()), "signed with sha224"),
         (lambda: _csr(rsa.generate_private_key(public_exponent=65537, key_size=1024)), "RSA key is 1024 bits"),
         (lambda: _csr(rsa.generate_private_key(public_exponent=3, key_size=2048)), "RSA public exponent is 3"),
-        (lambda: _csr(ec.generate_private_key(ec.SECP384R1())), "EC key is on secp384r1"),
+        (lambda: _csr(ec.generate_private_key(ec.SECP521R1())), "EC key is on secp521r1"),
         (lambda: _csr(ed25519.Ed25519PrivateKey.generate()), "Ed25519PublicKey key is not supported"),
     ],
-    ids=["bad-signature", "sha1", "sha224", "rsa-1024", "rsa-e3", "p384", "ed25519"],
+    ids=["bad-signature", "sha1", "sha224", "rsa-1024", "rsa-e3", "p521", "ed25519"],
 )
 def test_csrs_outside_the_policy_are_refused(make_csr: Callable[[], bytes], message: str) -> None:
     csr_pem = make_csr()

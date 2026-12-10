@@ -56,8 +56,8 @@ By default the CA signs leaves only. `--path-length 1` creates a root that may a
 | `--path-length 0\|1` | `1` lets the CA sign intermediate CAs; `0` (the default) limits it to leaves. It cannot be changed later. Refused with `--intermediate-of`. |
 | `--intermediate-of DIR` | Create an intermediate CA signed by the CA in the store at `DIR`, which must have been created with `--path-length 1`. |
 | `--issuer-key-secret-file PATH` | With `--intermediate-of`: read the issuer's CA-key secret from the first line of this file when its key is encrypted (otherwise it is prompted for). |
-| `--key-type rsa\|ec-p256` | Key algorithm (default `rsa`). See [security.md](security.md#key-types-sizes-and-validity). |
-| `--key-size 2048\|3072\|4096` | RSA key size (default 4096). Refused with `--key-type ec-p256`. |
+| `--key-type rsa\|ec-p256\|ec-p384` | Key algorithm (default `rsa`). See [security.md](security.md#key-types-sizes-and-validity). |
+| `--key-size 2048\|3072\|4096` | RSA key size (default 4096). Refused with an EC `--key-type`. |
 | `--permit NAME` | Add a Name Constraint: a DNS suffix (`home` covers `home` and every name under it) or an IP network (`192.168.0.0/16`). Repeat it for each; constrain both DNS and IP (see [security.md](security.md#limit-what-the-ca-can-vouch-for)). Constraints cannot be changed later. For an intermediate, each must lie within the issuer's. |
 | `--permit-uri HOST` | Add a URI Name Constraint, so the CA may issue client certificates with a `--uri-san`. `example.home` permits URIs whose host is exactly `example.home`; `.example.home` permits any host under it. Repeat it for each. Once a CA has any `--permit`, a URI SAN needs a matching `--permit-uri`. |
 | `--crl-days N` | CRL lifetime in days, 1–365 (default 7), saved in the store and used by every later publish. |
@@ -84,8 +84,8 @@ Issues a client certificate (`CLIENT_AUTH`, identified by its CN) or a server ce
 | `--days N` | Validity in days (default 397 for clients, 90 for servers; capped at 825 and 200). |
 | `--key-secret-file PATH` | Read the CA-key secret from the first line of a file when the CA key is encrypted. |
 | `--allow-long-validity` | Allow a validity beyond the cap. Apple platforms reject server certificates over 825 days, and tiny-pki warns. |
-| `--key-type rsa\|ec-p256` | Key algorithm (default `rsa`). It may differ from the CA's. |
-| `--key-size 2048\|3072\|4096` | RSA key size (default 3072). Refused with `--key-type ec-p256`. |
+| `--key-type rsa\|ec-p256\|ec-p384` | Key algorithm (default `rsa`). It may differ from the CA's. |
+| `--key-size 2048\|3072\|4096` | RSA key size (default 3072). Refused with an EC `--key-type`. |
 | `--org NAME` | Organization (O); defaults to the CA's. |
 | `--allow-dn-special-chars` | Allow `,` `+` `=` `"` `<` `>` `;` or a leading `#` in the name. They are refused by default because `bob,CN=alice` would end in `,CN=alice` in the DN string nginx and Mosquitto match. |
 | `--keep-previous` | Clients only: keep the previous certificate live, for [rotation](#rotating-a-client-certificate). |
@@ -98,7 +98,7 @@ TLS clients ignore the CN, so when a server's CN is a host name or IP address mi
 
 ```bash
 tiny-pki --store ./stores/ca create client alice --days 730
-tiny-pki --store ./stores/ca create client phone --key-type ec-p256
+tiny-pki --store ./stores/ca create client phone --key-type ec-p384
 tiny-pki --store ./stores/ca create client sensor-1 --uri-san spiffe://example.home/device/sensor-1
 tiny-pki --store ./stores/ca create server api.home --san api.home --san 192.168.1.10
 ```
@@ -109,7 +109,7 @@ tiny-pki --store ./stores/ca create server api.home --san api.home --san 192.168
 tiny-pki --store DIR sign client|server|intermediate NAME --csr PATH [options]
 ```
 
-Issues a certificate for a certificate signing request (CSR) generated where the key lives, so the private key never reaches the CA host: a laptop keychain, a TPM, or a YubiKey for `client`, or the server itself (nginx, Mosquitto, an internal service) for `server`. The store records the certificate with no key file. Only the CSR's public key is used. The CN is always `NAME`, and every extension comes from the same profile `create client` or `create server` uses; a different CN or any extensions the CSR requests are ignored with a warning. The CSR (PEM, including Windows `certreq`'s `NEW CERTIFICATE REQUEST` header, or DER) must have a valid signature using SHA-256 or stronger, and an RSA 2048/3072/4096 key with public exponent 65537 or an ECDSA P-256 key. Re-signing a name that has a live certificate revokes the old one, as for `create`. See [enrolling a device from a CSR](#enrolling-a-device-from-a-csr).
+Issues a certificate for a certificate signing request (CSR) generated where the key lives, so the private key never reaches the CA host: a laptop keychain, a TPM, or a YubiKey for `client`, or the server itself (nginx, Mosquitto, an internal service) for `server`. The store records the certificate with no key file. Only the CSR's public key is used. The CN is always `NAME`, and every extension comes from the same profile `create client` or `create server` uses; a different CN or any extensions the CSR requests are ignored with a warning. The CSR (PEM, including Windows `certreq`'s `NEW CERTIFICATE REQUEST` header, or DER) must have a valid signature using SHA-256 or stronger, and an RSA 2048/3072/4096 key with public exponent 65537 or an ECDSA P-384 or P-256 key. Re-signing a name that has a live certificate revokes the old one, as for `create`. See [enrolling a device from a CSR](#enrolling-a-device-from-a-csr).
 
 `sign intermediate` issues an intermediate CA certificate for a CA whose key lives elsewhere, such as OpenBao (`pki/intermediate/generate/internal`), from a store created with `--path-length 1`. It has the same profile as `init --intermediate-of`: `BasicConstraints` CA with path length 0, `keyCertSign` and `cRLSign`, the store's name constraints (narrowed by `--permit`), and a lifetime within the store CA's (default 1825 days). The CSR's own `BasicConstraints` and other extensions are ignored with a warning. Give the intermediate this store's `public/ca.crt` (its chain) and keep its CRL reachable, since relying parties that check revocation check it too. A renewed intermediate does not revoke the previous one, whose leaves still chain to it; revoke that by serial once they are replaced.
 
@@ -379,7 +379,7 @@ Flags expired, expiring, not-yet-valid, revoked and untrusted certificates and C
 tiny-pki completion bash|zsh|fish [--install] [--force] [--json]
 ```
 
-Prints a shell completion script. It completes commands, each command's flags, and flag values such as `--key-type rsa|ec-p256`; the REPL completes the same way and also offers store names.
+Prints a shell completion script. It completes commands, each command's flags, and flag values such as `--key-type rsa|ec-p256|ec-p384`; the REPL completes the same way and also offers store names.
 
 | Flag | Meaning |
 | --- | --- |
@@ -410,17 +410,17 @@ tiny-pki completion fish --install   # ~/.config/fish/completions/tiny-pki.fish
 
 Devices that can generate their own key and CSR, such as laptops, desktops and hardware tokens, keep the key to themselves; only the CSR and the issued certificate travel, and neither is secret. Phones and tablets usually cannot produce a CSR for browser client authentication, so they keep using `create client` and `export p12`.
 
-1. On the device, generate a key and a CSR (EC P-256 or RSA 3072). With OpenSSL:
+1. On the device, generate a key and a CSR (EC P-384 or RSA 3072). With OpenSSL:
 
    ```bash
-   openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+   openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes \
      -keyout alice-laptop.key -subj "/CN=alice-laptop" -out alice-laptop.csr
    ```
 
    On a YubiKey, the key is generated on the token and never leaves it:
 
    ```bash
-   ykman piv keys generate --algorithm ECCP256 9a pubkey.pem
+   ykman piv keys generate --algorithm ECCP384 9a pubkey.pem
    ykman piv certificates request --subject "CN=alice-laptop" 9a pubkey.pem alice-laptop.csr
    ```
 
@@ -443,7 +443,7 @@ Devices that can generate their own key and CSR, such as laptops, desktops and h
 
 Renew with a fresh CSR and `sign ... --keep-previous`, then revoke the old serial as in [rotating a client certificate](#rotating-a-client-certificate). `revoke`, `list`, `check` and the CRL work as for any other certificate.
 
-A server enrolls the same way with `sign server`: generate the key and CSR on the server (`openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout api.key -out api.csr -subj "/CN=api.home"`), sign it with the SANs the server answers to (`sign server api.home --csr api.csr --san api.home --out api.crt`), and point `ssl_certificate` at the returned certificate and `ssl_certificate_key` at the key that never left the server. Re-signing a server revokes its previous certificate at once, as `create server` does, and clients that check the CRL reject the old one from then on, so install the new certificate promptly.
+A server enrolls the same way with `sign server`: generate the key and CSR on the server (`openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -keyout api.key -out api.csr -subj "/CN=api.home"`), sign it with the SANs the server answers to (`sign server api.home --csr api.csr --san api.home --out api.crt`), and point `ssl_certificate` at the returned certificate and `ssl_certificate_key` at the key that never left the server. Re-signing a server revokes its previous certificate at once, as `create server` does, and clients that check the CRL reject the old one from then on, so install the new certificate promptly.
 
 ### Rotating a client certificate
 
