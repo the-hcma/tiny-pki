@@ -10,7 +10,7 @@ This page lists every default tiny-pki ships with, the guidance behind it, and h
 | CA key size | 4096-bit RSA (`DEFAULT_CA_KEY_SIZE`) | `key_size=` / `--key-size` | The CA outlives its leaves by years. NIST SP 800-57 accepts 2048-bit RSA only through 2030, so the long-lived key gets the most headroom. |
 | Leaf key size | 3072-bit RSA (`DEFAULT_LEAF_KEY_SIZE`) | `key_size=` / `--key-size` | About 128-bit security (NIST SP 800-57), acceptable past 2030, and still fast on phones. |
 | Allowed key sizes | 2048, 3072, 4096 (`ALLOWED_KEY_SIZES`) | none | Smaller keys are broken or deprecated; larger ones cost a lot and add little. 2048 remains for constrained or legacy clients. |
-| ECDSA curve | NIST P-384 or P-256 (`KEY_TYPES`) | none | Prefer P-384 (about 192-bit security) for new keys; P-256 (about 128-bit) stays for what already uses it. Ed25519 has poor client-certificate support on phones. |
+| ECDSA curve | NIST P-384 or P-256 (`KEY_TYPES`) | `key_type="ec-p384"` or `"ec-p256"` / `--key-type` | Prefer P-384 (about 192-bit security) for new keys; P-256 (about 128-bit) stays for what already uses it. Ed25519 has poor client-certificate support on phones. |
 | Public exponent | 65537 | none | The only value interoperable stacks expect (RFC 8017, NIST SP 800-56B). |
 | Signature hash | SHA-256, or SHA-384 when the signing key is P-384 (certificates, CRLs and OCSP responses; RSA PKCS#1 v1.5 or ECDSA) | none | CA/B Forum Baseline Requirements minimum, with the hash matched to the curve; universally supported. |
 | Serial numbers | 159 random bits (`x509.random_serial_number()`) | none | Baseline Requirements require at least 64 bits of CSPRNG output; unpredictable serials block chosen-prefix collision attacks. |
