@@ -2,6 +2,32 @@
 
 All notable changes to tiny-pki are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Until 1.0, a minor release may change the API; such changes are called out under **Changed**.
 
+## [1.1.0](https://github.com/the-hcma/tiny-pki/compare/v1.0.0...v1.1.0) (2026-12-11)
+
+### Upgrade notes
+
+- P-256 is deprecated. `init`, `create` and `sign` now refuse to make a P-256 certificate unless given `--allow-deprecated-key-type` or `TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE=1`; use `ec-p384` or RSA of 3072 bits or more. Existing P-256 certificates keep working. The Python API refuses nothing and emits `TinyPkiDeprecationWarning`. ([#228](https://github.com/the-hcma/tiny-pki/pull/228))
+- `check` reports a warning for each P-256 certificate, and `check --quiet` prints those rows, so a scheduled run starts producing output for a store that holds one. The exit code changes only with the new `--strict` flag.
+- tiny-pki now requires `cryptography` 51.0.0 or newer. ([#229](https://github.com/the-hcma/tiny-pki/pull/229))
+
+
+### Features
+
+* add the ec-p384 key type ([#226](https://github.com/the-hcma/tiny-pki/issues/226)) ([9cd14f8](https://github.com/the-hcma/tiny-pki/commit/9cd14f86a656abefff55a9ac0937646007ca3dd9))
+* **ci:** run uv and pytest CI wrappers through the tmp layout ([#203](https://github.com/the-hcma/tiny-pki/issues/203)) ([be59199](https://github.com/the-hcma/tiny-pki/commit/be59199d4d0c10b0f9c2c18170490c1b8668f545))
+* warn about P-256 keys and refuse new ones without an opt-in ([#228](https://github.com/the-hcma/tiny-pki/issues/228)) ([db2d163](https://github.com/the-hcma/tiny-pki/commit/db2d163ca49d5084e1ddddb2b5d1f5280b297ee1))
+
+
+### Bug Fixes
+
+* **workflows:** look up PRs by head ref in cleanup-merged-branches ([#187](https://github.com/the-hcma/tiny-pki/issues/187)) ([309620b](https://github.com/the-hcma/tiny-pki/commit/309620bea1064d568786ea3167e7500dcc96dba1))
+
+
+### Documentation
+
+* **agents:** point the merge instructions at scripts/dev/merge-stack ([#193](https://github.com/the-hcma/tiny-pki/issues/193)) ([e3c0bcb](https://github.com/the-hcma/tiny-pki/commit/e3c0bcb0cea245fb4b86445480d0c7d98e05a3d2))
+* **agents:** say merge-stack takes the top PR of a stack and forbid a hand-run gh stack merge ([#194](https://github.com/the-hcma/tiny-pki/issues/194)) ([fd2be6f](https://github.com/the-hcma/tiny-pki/commit/fd2be6f0a05761dd52b9f3d60eb8553a582dfc6d))
+
 ## [1.0.0](https://github.com/the-hcma/tiny-pki/compare/v0.1.0...v1.0.0) (2026-10-03)
 
 
