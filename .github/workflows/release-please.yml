@@ -105,7 +105,7 @@ jobs:
         shell: bash
         run: |
           for i in $(seq 1 18); do
-            if curl -fsSL "https://pypi.org/pypi/tiny-pki/json" \
+            if curl -fsSL --connect-timeout 10 --max-time 30 "https://pypi.org/pypi/tiny-pki/json" \
               | jq -e --arg v "$VERSION" '.releases[$v] != null' >/dev/null; then
               echo "Package available on PyPI."
               exit 0
@@ -125,7 +125,7 @@ jobs:
           # step used by a minute or more. Wait until it lists the version, then
           # install once, so a real install failure is reported at once.
           for i in $(seq 1 18); do
-            if curl -fsSL -H "Accept: application/vnd.pypi.simple.v1+json" \
+            if curl -fsSL --connect-timeout 10 --max-time 30 -H "Accept: application/vnd.pypi.simple.v1+json" \
               "https://pypi.org/simple/tiny-pki/" \
               | jq -e --arg v "$VERSION" '.versions | index($v) != null' >/dev/null; then
               break
