@@ -92,6 +92,20 @@ def test_a_p256_ca_still_issues_and_says_so_each_time(tmp_path: Path, capsys: Ca
     assert_that(err.count(_NOTICE), equal_to(1))
 
 
+@pytest.mark.parametrize("words", [("create", "client", "alice"), ("sign", "client", "device", "--csr")])
+def test_a_legacy_layout_p256_ca_is_warned_about_on_the_first_issuance(
+    tmp_path: Path, capsys: CaptureFixture[str], words: tuple[str, ...]
+) -> None:
+    root = tmp_path / "store"
+    _ok(root, capsys, "init", "--key-type", "ec-p256", _ALLOW)
+    for name in ("ca.crt", "ca.key", "crl.pem"):
+        (root / "ca" / name).rename(root / name)
+    if words[0] == "sign":
+        words = (*words, str(_csr_file(tmp_path)), _ALLOW)
+    err = _ok(root, capsys, *words)[1]
+    assert_that(err, contains_string("the issuing CA uses a P-256 key"))
+
+
 def test_an_existing_p256_store_is_marked_and_stays_manageable(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
     _ok(root, capsys, "init", "--key-type", "ec-p384")

@@ -50,7 +50,7 @@ check: 2 expiring, 1 ok; within 100 days
 
 `--quiet` prints only the rows with a problem or a warning plus the summary, and prints nothing at all when there are none. That makes it a good fit for cron, which mails any output.
 
-A warning is a finding that does not change a certificate's status. Today there is one: the certificate's key is on [P-256, which is deprecated](security.md#p-256-is-deprecated). It is printed under the row, listed in the row's `warnings` array in JSON, and leaves the exit code alone unless `--strict` is given. A store that holds a P-256 certificate therefore produces output on every `--quiet` run until it is replaced.
+A warning is a finding that does not change a certificate's status. Today there is one: the certificate's key is on [P-256, which is deprecated](security.md#p-256-is-deprecated). It is printed under the row, listed in the row's `warnings` array in JSON, and leaves the exit code alone unless `--strict` is given. As long as a P-256 certificate is among those checked (a revoked one is not, without `--include-revoked`), every `--quiet` run therefore produces output until it is replaced.
 
 `--json` prints one object:
 

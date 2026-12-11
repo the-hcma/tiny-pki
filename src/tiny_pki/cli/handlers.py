@@ -1675,7 +1675,7 @@ def _store_p256_notices(store: CertificateStore, entries: list[IssuedCertificate
 def _warn_p256_ca(store: CertificateStore, theme: Theme) -> None:
     """Say so before a P-256 CA signs anything; problems reading it are the command's to report."""
     try:
-        on_p256 = uses_p256(load_certificate(store.ca_cert_path.read_bytes()))
+        on_p256 = uses_p256(load_certificate(store.read_ca_certificate()))
     except (OSError, ValueError):
         return
     if on_p256:
