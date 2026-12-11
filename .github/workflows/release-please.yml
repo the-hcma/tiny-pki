@@ -105,7 +105,7 @@ jobs:
         shell: bash
         run: |
           for i in $(seq 1 18); do
-            if curl -fsSL "https://pypi.org/pypi/tiny-pki/json" \
+            if curl -fsSL --connect-timeout 10 --max-time 30 "https://pypi.org/pypi/tiny-pki/json" \
               | jq -e --arg v "$VERSION" '.releases[$v] != null' >/dev/null; then
               echo "Package available on PyPI."
               exit 0
@@ -121,8 +121,25 @@ jobs:
         run: |
           python3 -m pip install --user pipx
           export PATH="$HOME/.local/bin:$PATH"
+          # pip reads PyPI's simple index, which can trail the JSON API the wait
+          # step used by a minute or more. Wait until it lists the version, then
+          # install once, so a real install failure is reported at once.
+          for i in $(seq 1 18); do
+            if curl -fsSL --connect-timeout 10 --max-time 30 -H "Accept: application/vnd.pypi.simple.v1+json" \
+              "https://pypi.org/simple/tiny-pki/" \
+              | jq -e --arg v "$VERSION" '.versions | index($v) != null' >/dev/null; then
+              break
+            fi
+            if [[ "$i" -eq 18 ]]; then
+              echo "The simple index never listed tiny-pki==${VERSION}." >&2
+              exit 1
+            fi
+            echo "Attempt $i: simple index does not list tiny-pki==${VERSION} yet..."
+            sleep 10
+          done
           pipx install "tiny-pki[cli]==${VERSION}"
           output=$(tiny-pki --version)
           echo "$output"
-          echo "$output" | grep -qE "^tiny-pki ${VERSION//./\\.} \([0-9a-f]+\)$"
-          tiny-pki --help | grep -q "usage:"
+          grep -qE "^tiny-pki ${VERSION//./\\.} \([0-9a-f]+\)$" <<<"$output"
+          help_text=$(tiny-pki --help)
+          grep -q "usage:" <<<"$help_text"
