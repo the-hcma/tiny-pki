@@ -31,15 +31,15 @@ from tiny_pki.store import CertificateStore
 
 type ServerKey = rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey
 
-_CA_CERT, _CA_KEY = generate_ca_certificate("CSR CA", key_type="ec-p256")
+_CA_CERT, _CA_KEY = generate_ca_certificate("CSR CA", key_type="ec-p384")
 _CA_X509 = x509.load_pem_x509_certificate(_CA_CERT)
-_HOME_CA_CERT, _HOME_CA_KEY = generate_ca_certificate("Home CA", key_type="ec-p256", permitted_subtrees=["home"])
+_HOME_CA_CERT, _HOME_CA_KEY = generate_ca_certificate("Home CA", key_type="ec-p384", permitted_subtrees=["home"])
 _KEYS: dict[str, Callable[[], ServerKey]] = {
     "rsa-2048": lambda: rsa.generate_private_key(public_exponent=65537, key_size=2048),
     "rsa-3072": lambda: rsa.generate_private_key(public_exponent=65537, key_size=3072),
-    "ec-p256": lambda: ec.generate_private_key(ec.SECP256R1()),
+    "ec-p384": lambda: ec.generate_private_key(ec.SECP384R1()),
 }
-_EC_KEY = ec.generate_private_key(ec.SECP256R1())
+_EC_KEY = ec.generate_private_key(ec.SECP384R1())
 
 
 def _csr(
@@ -127,7 +127,7 @@ def test_cli_asks_before_adding_csr_sans_at_a_terminal(
     tmp_path: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
 ) -> None:
     store_path = tmp_path / "store"
-    _run(store_path, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(store_path, "init", "--key-type", "ec-p384", capsys=capsys)
     csr_path = tmp_path / "api.csr"
     csr_path.write_bytes(_csr(sans=["api.home", "www.home"]))
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
@@ -154,7 +154,7 @@ def test_cli_sign_server_ignores_csr_sans_unless_accepted(
 ) -> None:
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     store_path = tmp_path / "store"
-    _run(store_path, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(store_path, "init", "--key-type", "ec-p384", capsys=capsys)
     csr_path = tmp_path / "api.csr"
     csr_path.write_bytes(_csr(sans=["api.home", "www.home"]))
     cert_out = tmp_path / "api.crt"
@@ -240,8 +240,8 @@ def test_server_csr_policy_matches_the_client_one() -> None:
 def test_signed_certificate_matches_the_create_profile(key_name: str) -> None:
     key = _KEYS[key_name]()
     cert, _ = _sign(_csr(key), ["api.home", "10.0.0.5"])
-    key_type = "ec-p256" if key_name == "ec-p256" else "rsa"
-    key_size = None if key_type == "ec-p256" else int(key_name.split("-")[1])
+    key_type = "ec-p384" if key_name == "ec-p384" else "rsa"
+    key_size = None if key_type == "ec-p384" else int(key_name.split("-")[1])
     reference_pem, _ = generate_server_certificate(
         _CA_CERT, _CA_KEY, "api.home", ["api.home", "10.0.0.5"], key_type=key_type, key_size=key_size
     )
@@ -259,7 +259,7 @@ def test_store_records_a_key_less_server_that_replaces_and_revokes_like_create(t
     store = CertificateStore(tmp_path / "store")
     store.write_ca(_CA_CERT, _CA_KEY)
     store.publish_crl()
-    previous = store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    previous = store.issue_server("api.home", ["api.home"], key_type="ec-p384")
 
     entry = store.sign_server_csr("api.home", _csr(), ["api.home"])
 

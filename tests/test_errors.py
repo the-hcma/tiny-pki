@@ -25,7 +25,7 @@ from tiny_pki.names import normalize_san_entries, normalize_subject_attribute
 from tiny_pki.secrets import encrypt_private_key
 
 _CA_CERT, _CA_KEY = generate_ca_certificate("Errors CA", key_size=2048)
-_OTHER_CA_KEY = generate_ca_certificate("Other Errors CA", key_type="ec-p256")[1]
+_OTHER_CA_KEY = generate_ca_certificate("Other Errors CA", key_type="ec-p384")[1]
 _CLIENT_CERT, _CLIENT_KEY = generate_client_certificate(_CA_CERT, _CA_KEY, "alice", key_size=2048)
 _P521_KEY = ec.generate_private_key(ec.SECP521R1()).private_bytes(
     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()

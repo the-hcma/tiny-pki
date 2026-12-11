@@ -207,9 +207,9 @@ def test_store_issues_ec_leaves(tmp_path: Path) -> None:
 
 def test_cli_ec_ca_and_mixed_leaves(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
-    _run(root, "init", "--cn", "EC CLI CA", "--key-type", "ec-p256", capsys=capsys)
-    _run(root, "create", "client", "alice", "--key-type", "ec-p256", capsys=capsys)
-    _run(root, "create", "server", "api.home", "--key-type", "EC-P256", capsys=capsys)
+    _run(root, "init", "--cn", "EC CLI CA", "--key-type", "ec-p256", "--allow-deprecated-key-type", capsys=capsys)
+    _run(root, "create", "client", "alice", "--key-type", "ec-p256", "--allow-deprecated-key-type", capsys=capsys)
+    _run(root, "create", "server", "api.home", "--key-type", "EC-P256", "--allow-deprecated-key-type", capsys=capsys)
     _run(root, "create", "client", "bob", "--key-type", "rsa", "--key-size", "2048", capsys=capsys)
     store = CertificateStore(root)
     _assert_key(store.read_ca()[0], "ec-p256")
@@ -240,7 +240,7 @@ def test_cli_bad_key_flags_are_rejected(
 
 def test_cli_create_rejects_key_size_with_ec(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
-    _run(root, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(root, "init", "--key-type", "ec-p384", capsys=capsys)
     _, err = _run(
         root, "create", "client", "alice", "--key-type", "ec-p256", "--key-size", "2048", capsys=capsys, expect_ok=False
     )

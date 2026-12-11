@@ -32,15 +32,15 @@ from tiny_pki.store import CertificateStore
 
 type DeviceKey = rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey | ed25519.Ed25519PrivateKey
 
-_CA_CERT, _CA_KEY = generate_ca_certificate("CSR CA", key_type="ec-p256")
+_CA_CERT, _CA_KEY = generate_ca_certificate("CSR CA", key_type="ec-p384")
 _CA_X509 = x509.load_pem_x509_certificate(_CA_CERT)
 _SECRET = "s" * 32
 _KEYS: dict[str, Callable[[], DeviceKey]] = {
     "rsa-2048": lambda: rsa.generate_private_key(public_exponent=65537, key_size=2048),
     "rsa-3072": lambda: rsa.generate_private_key(public_exponent=65537, key_size=3072),
-    "ec-p256": lambda: ec.generate_private_key(ec.SECP256R1()),
+    "ec-p384": lambda: ec.generate_private_key(ec.SECP384R1()),
 }
-_EC_KEY = ec.generate_private_key(ec.SECP256R1())
+_EC_KEY = ec.generate_private_key(ec.SECP384R1())
 # cryptography refuses to create SHA-1 signatures; this public CSR was made with
 # `openssl req -new -sha1 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout /dev/null`.
 _SHA1_CSR = Path(__file__).parent / "data" / "ecdsa-sha1.csr"
@@ -85,8 +85,8 @@ def _profile(cert: x509.Certificate) -> list[tuple[str, bool, object]]:
 def test_signed_certificate_matches_the_create_profile(key_name: str) -> None:
     key = _KEYS[key_name]()
     cert = _sign(_csr(key))
-    key_type = "ec-p256" if key_name == "ec-p256" else "rsa"
-    key_size = None if key_type == "ec-p256" else int(key_name.split("-")[1])
+    key_type = "ec-p384" if key_name == "ec-p384" else "rsa"
+    key_size = None if key_type == "ec-p384" else int(key_name.split("-")[1])
     reference_pem, _ = generate_client_certificate(
         _CA_CERT, _CA_KEY, "alice-laptop", key_type=key_type, key_size=key_size
     )
@@ -188,7 +188,7 @@ def test_input_that_is_not_a_csr_is_refused(data: bytes) -> None:
 
 
 def test_name_and_validity_policy_match_create() -> None:
-    permitted_cert, permitted_key = generate_ca_certificate("Home CA", key_type="ec-p256", permitted_subtrees=["home"])
+    permitted_cert, permitted_key = generate_ca_certificate("Home CA", key_type="ec-p384", permitted_subtrees=["home"])
     csr_pem = _csr()
     assert_that(
         calling(sign_client_csr).with_args(permitted_cert, permitted_key, csr_pem, "alice.example.com"),
@@ -219,7 +219,7 @@ def test_store_records_a_key_less_entry_that_replaces_and_revokes_like_create(tm
     store = CertificateStore(tmp_path / "store")
     store.write_ca(_CA_CERT, _CA_KEY)
     store.publish_crl()
-    previous = store.issue_client("alice-laptop", key_type="ec-p256")
+    previous = store.issue_client("alice-laptop", key_type="ec-p384")
 
     entry = store.sign_client_csr("alice-laptop", _csr())
 
@@ -232,7 +232,7 @@ def test_store_records_a_key_less_entry_that_replaces_and_revokes_like_create(tm
     assert_that(crl.get_revoked_certificate_by_serial_number(int(previous.serial_number, 16)), is_not(None))
     assert_that(calling(store.read_key_pem).with_args(entry), raises(FileNotFoundError))
 
-    rotated = store.sign_client_csr("alice-laptop", _csr(ec.generate_private_key(ec.SECP256R1())), keep_previous=True)
+    rotated = store.sign_client_csr("alice-laptop", _csr(ec.generate_private_key(ec.SECP384R1())), keep_previous=True)
     assert_that(store.superseded_serials(), equal_to({entry.serial_number: rotated.serial_number}))
     store.revoke(f"0x{entry.serial_number}")
     store.delete(f"0x{entry.serial_number}")
@@ -264,7 +264,7 @@ def _run(store: Path, *words: str, capsys: CaptureFixture[str], expect_ok: bool 
 def test_cli_sign_inspect_and_export(tmp_path: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     store_path = tmp_path / "store"
-    _run(store_path, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(store_path, "init", "--key-type", "ec-p384", capsys=capsys)
     csr_path = tmp_path / "laptop.csr"
     csr_path.write_bytes(_csr(common_name="laptop"))
 
@@ -298,7 +298,7 @@ def test_cli_sign_inspect_and_export(tmp_path: Path, capsys: CaptureFixture[str]
 
 def test_cli_refuses_bad_sign_invocations(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     store_path = tmp_path / "store"
-    _run(store_path, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(store_path, "init", "--key-type", "ec-p384", capsys=capsys)
     weak_path = tmp_path / "weak.csr"
     weak_path.write_bytes(_csr(rsa.generate_private_key(public_exponent=65537, key_size=1024)))
 

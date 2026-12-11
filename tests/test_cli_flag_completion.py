@@ -71,6 +71,7 @@ def _bash_complete(tmp_path: Path, *words: str) -> list[str]:
             ("init", ""),
             [
                 "--cn",
+                "--allow-deprecated-key-type",
                 "--crl-days",
                 "--days",
                 "--encrypt-key",

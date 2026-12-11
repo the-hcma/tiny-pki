@@ -36,8 +36,8 @@ from tiny_pki.check import Status
 from tiny_pki.cli.main import main
 from tiny_pki.store import CertificateStore, check_store
 
-_ROOT = generate_ca_certificate("Store Root", key_type="ec-p256", path_length=1)
-_OTHER_ROOT = generate_ca_certificate("Other Root", key_type="ec-p256", path_length=1)
+_ROOT = generate_ca_certificate("Store Root", key_type="ec-p384", path_length=1)
+_OTHER_ROOT = generate_ca_certificate("Other Root", key_type="ec-p384", path_length=1)
 _ROOT_SECRET = "fake-root-secret-for-tests-only-0001"
 _INT_SECRET = "fake-issuing-secret-for-tests-only-01"
 
@@ -47,7 +47,7 @@ def _crl_count(data: bytes) -> int:
 
 
 def _csr(common_name: str) -> bytes:
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     csr = (
         x509.CertificateSigningRequestBuilder()
         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)]))
@@ -59,7 +59,7 @@ def _csr(common_name: str) -> bytes:
 def _pair(tmp_path: Path) -> tuple[CertificateStore, CertificateStore]:
     root = _root(tmp_path)
     intermediate = CertificateStore(tmp_path / "issuing")
-    intermediate.init_intermediate(root, "Issuing CA", key_type="ec-p256")
+    intermediate.init_intermediate(root, "Issuing CA", key_type="ec-p384")
     return root, intermediate
 
 
@@ -107,11 +107,11 @@ def test_init_intermediate_checks_its_inputs_before_the_issuer_signs(tmp_path: P
     root = _root(tmp_path)
     intermediate = CertificateStore(tmp_path / "issuing")
     assert_that(
-        calling(intermediate.init_intermediate).with_args(root, "Issuing CA", key_type="ec-p256", key_secret="short"),
+        calling(intermediate.init_intermediate).with_args(root, "Issuing CA", key_type="ec-p384", key_secret="short"),
         raises(TinyPkiError, "at least"),
     )
     assert_that(
-        calling(intermediate.init_intermediate).with_args(root, "Issuing CA", key_type="ec-p256", crl_validity_days=0),
+        calling(intermediate.init_intermediate).with_args(root, "Issuing CA", key_type="ec-p384", crl_validity_days=0),
         raises(ValueError),
     )
     assert_that(root.list_certificates(kind="intermediate", status="all"), empty())
@@ -129,7 +129,7 @@ def test_init_intermediate_revokes_the_new_certificate_when_setup_fails(
 
     monkeypatch.setattr(intermediate, "publish_crl", fail_publish)
     assert_that(
-        calling(intermediate.init_intermediate).with_args(root, "Issuing CA", key_type="ec-p256"),
+        calling(intermediate.init_intermediate).with_args(root, "Issuing CA", key_type="ec-p384"),
         raises(OSError, "disk full"),
     )
     entries = root.list_certificates(kind="intermediate", status="all")
@@ -140,7 +140,7 @@ def test_init_intermediate_revokes_the_new_certificate_when_setup_fails(
     assert_that(intermediate.ca_chain_path.exists(), is_(False))
     assert_that(sorted(path.name for path in intermediate.public_dir.iterdir()), empty())
     monkeypatch.undo()
-    intermediate.init_intermediate(root, "Issuing CA", key_type="ec-p256")
+    intermediate.init_intermediate(root, "Issuing CA", key_type="ec-p384")
     assert_that(root.list_certificates(kind="intermediate", status="active"), has_length(1))
     assert_that(set(_rows(intermediate).values()), equal_to({Status.OK}))
 
@@ -158,7 +158,7 @@ def test_root_store_has_no_chain(tmp_path: Path) -> None:
 
 def test_renewing_an_intermediate_keeps_the_previous_one_live(tmp_path: Path) -> None:
     root, _ = _pair(tmp_path)
-    root.issue_intermediate("Issuing CA", key_type="ec-p256")
+    root.issue_intermediate("Issuing CA", key_type="ec-p384")
     live = root.list_certificates(kind="intermediate", status="active")
     assert_that(live, has_length(2))
     assert_that(root.revoked_entries(), empty())
@@ -167,19 +167,19 @@ def test_renewing_an_intermediate_keeps_the_previous_one_live(tmp_path: Path) ->
 def test_intermediate_and_leaf_cannot_share_a_common_name(tmp_path: Path) -> None:
     root, _ = _pair(tmp_path)
     assert_that(
-        calling(root.issue_client).with_args("Issuing CA", key_type="ec-p256"),
+        calling(root.issue_client).with_args("Issuing CA", key_type="ec-p384"),
         raises(ValueError, "either an intermediate CA or a leaf"),
     )
-    root.issue_client("alice", key_type="ec-p256")
+    root.issue_client("alice", key_type="ec-p384")
     assert_that(
-        calling(root.issue_intermediate).with_args("alice", key_type="ec-p256"),
+        calling(root.issue_intermediate).with_args("alice", key_type="ec-p384"),
         raises(ValueError, "either an intermediate CA or a leaf"),
     )
 
 
 def test_intermediate_entries_never_take_a_key(tmp_path: Path) -> None:
     root = _root(tmp_path)
-    cert_pem, key_pem = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p256")
+    cert_pem, key_pem = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p384")
     assert_that(
         calling(root.add_certificate).with_args(
             common_name="Issuing CA",
@@ -206,7 +206,7 @@ def test_import_chain_crl_replaces_and_refuses_rollback_or_strangers(tmp_path: P
     root, intermediate = _pair(tmp_path)
     old_crl = root.read_crl()
     assert old_crl is not None
-    root.issue_client("alice", key_type="ec-p256")
+    root.issue_client("alice", key_type="ec-p384")
     root.revoke("alice")
     new_crl = root.read_crl()
     assert new_crl is not None
@@ -230,7 +230,7 @@ def test_import_chain_crl_replaces_and_refuses_rollback_or_strangers(tmp_path: P
 
 
 def test_write_ca_validates_the_chain(tmp_path: Path) -> None:
-    cert_pem, key_pem = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p256")
+    cert_pem, key_pem = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p384")
     store = CertificateStore(tmp_path / "issuing")
     assert_that(
         calling(store.write_ca).with_args(cert_pem, key_pem, chain_pem=_OTHER_ROOT[0]),
@@ -267,7 +267,7 @@ def _signed_chain(
 ) -> tuple[bytes, bytes, bytes]:
     """A correctly signed (intermediate cert, intermediate key, root cert) whose root may not authorize it."""
     now = datetime.now(UTC)
-    root_key = ec.generate_private_key(ec.SECP256R1())
+    root_key = ec.generate_private_key(ec.SECP384R1())
     root_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Hand Root")])
     root_builder = (
         x509.CertificateBuilder()
@@ -283,7 +283,7 @@ def _signed_chain(
     if root_constraints is not None:
         root_builder = root_builder.add_extension(root_constraints, critical=True)
     root_cert = root_builder.sign(root_key, hashes.SHA256())
-    int_key = ec.generate_private_key(ec.SECP256R1())
+    int_key = ec.generate_private_key(ec.SECP384R1())
     int_builder = (
         x509.CertificateBuilder()
         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Hand Issuing")]))
@@ -397,9 +397,9 @@ def test_write_ca_accepts_an_intermediate_within_its_root_and_issues_only_inside
     )
     store = CertificateStore(tmp_path / "issuing")
     store.write_ca(cert_pem, key_pem, chain_pem=root_pem)
-    store.issue_server(inside, [inside], key_type="ec-p256", validity_days=5)
+    store.issue_server(inside, [inside], key_type="ec-p384", validity_days=5)
     assert_that(
-        calling(store.issue_server).with_args(outside, [outside], key_type="ec-p256", validity_days=5),
+        calling(store.issue_server).with_args(outside, [outside], key_type="ec-p384", validity_days=5),
         raises(TinyPkiError),
     )
 
@@ -425,11 +425,11 @@ def test_encrypted_stores_on_both_sides(tmp_path: Path) -> None:
     root.publish_crl(key_secret=_ROOT_SECRET)
     intermediate = CertificateStore(tmp_path / "issuing")
     assert_that(
-        calling(intermediate.init_intermediate).with_args(root, "Issuing CA", key_type="ec-p256"),
+        calling(intermediate.init_intermediate).with_args(root, "Issuing CA", key_type="ec-p384"),
         raises(TinyPkiError, "provide a key secret"),
     )
     intermediate.init_intermediate(
-        root, "Issuing CA", key_type="ec-p256", key_secret=_INT_SECRET, issuer_key_secret=_ROOT_SECRET
+        root, "Issuing CA", key_type="ec-p384", key_secret=_INT_SECRET, issuer_key_secret=_ROOT_SECRET
     )
     assert_that(intermediate.ca_key_encrypted, is_(True))
     assert_that(intermediate.list_certificates(), empty())
@@ -437,7 +437,7 @@ def test_encrypted_stores_on_both_sides(tmp_path: Path) -> None:
 
 def test_cli_root_intermediate_leaf_workflow(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root_dir, int_dir = tmp_path / "root", tmp_path / "issuing"
-    out, _ = _run(root_dir, "init", "--cn", "CLI Root", "--path-length", "1", "--key-type", "ec-p256", capsys=capsys)
+    out, _ = _run(root_dir, "init", "--cn", "CLI Root", "--path-length", "1", "--key-type", "ec-p384", capsys=capsys)
     assert_that(out, contains_string("it may sign intermediate CAs"))
     out, err = _run(
         int_dir,
@@ -449,14 +449,14 @@ def test_cli_root_intermediate_leaf_workflow(tmp_path: Path, capsys: CaptureFixt
         "--permit",
         "home.arpa",
         "--key-type",
-        "ec-p256",
+        "ec-p384",
         capsys=capsys,
     )
     assert_that(err, contains_string("warning: CA private key"))
     assert_that(err, contains_string("Encryption is optional but recommended"))
     assert_that(out, contains_string("intermediate CA created: CLI Issuing"))
-    _run(int_dir, "create", "server", "nas.home.arpa", "--key-type", "ec-p256", capsys=capsys)
-    _run(int_dir, "create", "client", "alice", "--key-type", "ec-p256", capsys=capsys)
+    _run(int_dir, "create", "server", "nas.home.arpa", "--key-type", "ec-p384", capsys=capsys)
+    _run(int_dir, "create", "client", "alice", "--key-type", "ec-p384", capsys=capsys)
 
     out, _ = _run(root_dir, "list", "intermediates", "--json", capsys=capsys)
     rows = json.loads(out)
@@ -575,7 +575,7 @@ def test_cli_issuer_key_secret_file(tmp_path: Path, capsys: CaptureFixture[str])
         "--issuer-key-secret-file",
         str(secret_file),
         "--key-type",
-        "ec-p256",
+        "ec-p384",
         capsys=capsys,
     )
     assert_that(CertificateStore(tmp_path / "issuing").has_ca(), is_(True))
@@ -607,7 +607,7 @@ def test_list_ca_text_for_a_root_mentions_no_chain(tmp_path: Path, capsys: Captu
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl not installed")
 def test_openssl_checks_every_crl_in_the_published_chain(tmp_path: Path) -> None:
     root, intermediate = _pair(tmp_path)
-    entry = intermediate.issue_server("nas.example", ["nas.example"], key_type="ec-p256")
+    entry = intermediate.issue_server("nas.example", ["nas.example"], key_type="ec-p384")
     leaf = tmp_path / "leaf.pem"
     leaf.write_bytes(intermediate.read_certificate_pem(entry))
     command = [

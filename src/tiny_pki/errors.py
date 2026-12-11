@@ -14,3 +14,11 @@ class TinyPkiError(ValueError):
 
 class TinyPkiWarning(UserWarning):
     """Issuance succeeded, but the result may be rejected by some relying parties."""
+
+
+class TinyPkiDeprecationWarning(TinyPkiWarning):
+    """A deprecated key type (P-256) is in use.
+
+    Deliberately not a ``DeprecationWarning``: Python hides those by default, and
+    the operator should hear about this one.
+    """

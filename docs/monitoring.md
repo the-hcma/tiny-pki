@@ -31,8 +31,8 @@ When a leaf is checked against its CA and the CA expires first, the CA's expiry 
 
 | Code | Meaning |
 | --- | --- |
-| 0 | everything is `ok` |
-| 1 | at least one result is `expiring` (and nothing worse) |
+| 0 | everything is `ok` (with `--strict`, also no warnings) |
+| 1 | at least one result is `expiring`, or with `--strict` has a warning (and nothing worse) |
 | 2 | at least one result is `expired`, `not_yet_valid`, `revoked`, or `untrusted` |
 | 3 | the check could not run: bad arguments, missing store, or an explicitly listed file that is unreadable, not a certificate, or a PKCS#12 bundle that will not open (entries found by scanning a directory are skipped instead) |
 
@@ -48,7 +48,9 @@ ok            ca      ca        2036-09-22 09:38  3649 days
 check: 2 expiring, 1 ok; within 100 days
 ```
 
-`--quiet` prints only the problem rows plus the summary, and prints nothing at all when everything is `ok`. That makes it a good fit for cron, which mails any output.
+`--quiet` prints only the rows with a problem or a warning plus the summary, and prints nothing at all when there are none. That makes it a good fit for cron, which mails any output.
+
+A warning is a finding that does not change a certificate's status. Today there is one: the certificate's key is on [P-256, which is deprecated](security.md#p-256-is-deprecated). It is printed under the row, listed in the row's `warnings` array in JSON, and leaves the exit code alone unless `--strict` is given. A store that holds a P-256 certificate therefore produces output on every `--quiet` run until it is replaced.
 
 `--json` prints one object:
 

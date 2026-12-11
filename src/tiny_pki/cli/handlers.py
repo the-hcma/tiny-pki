@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TypedDict, cast
 
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.serialization import pkcs12
 
@@ -37,6 +38,7 @@ from tiny_pki import (
     MAX_VALIDITY_DAYS,
     CsrSummary,
     KeyType,
+    TinyPkiDeprecationWarning,
     TinyPkiWarning,
     generate_ca_certificate,
     generate_pkcs12,
@@ -49,7 +51,9 @@ from tiny_pki import (
     get_certificate_uris,
     inspect_csr,
 )
-from tiny_pki._csr import is_csr_data, load_csr, requested_sans
+from tiny_pki._certs import load_certificate
+from tiny_pki._csr import describe_public_key, is_csr_data, load_csr, requested_sans
+from tiny_pki._deprecated import P256_KEY_TYPE, P256_REPLACEMENT, p256_notice, uses_p256
 from tiny_pki._fsutil import write_file_atomic, write_files_atomic
 from tiny_pki.check import CertificateStatus, Status, check_certificate, check_crl, worst_status
 from tiny_pki.cli.commands import COMMAND_FLAGS
@@ -63,6 +67,7 @@ CHECK_EXIT_OK = 0
 CHECK_EXIT_UNKNOWN = 3
 CHECK_EXIT_WARNING = 1
 _CHECK_KINDS = tuple(sorted(CHECK_KINDS))
+_ALLOW_DEPRECATED_ENV = "TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE"
 _CHECK_SUFFIXES = frozenset({".cer", ".crl", ".crt", ".p12", ".pem", ".pfx"})
 _KEY_HOLDER = {"client": "device", "intermediate": "intermediate CA", "server": "server"}
 _SIGN_DEFAULT_DAYS = {
@@ -239,19 +244,25 @@ def _cmd_init(args: list[str], *, store: CertificateStore | None, theme: Theme) 
     encrypted_key = "encrypt-key" in flags
     if "key-secret-file" in flags and not encrypted_key:
         raise ValueError("--key-secret-file requires --encrypt-key for init")
+    if _parse_key_options(flags)[0] == P256_KEY_TYPE:
+        _require_p256_opt_in(flags, f"--key-type {P256_KEY_TYPE}", "the new CA", theme)
+    if issuer is not None:
+        _warn_p256_ca(issuer, theme)
     issuer_key_secret = _issuer_key_secret(flags, issuer=issuer, theme=theme) if issuer is not None else None
     key_secret = _required_key_secret(flags, store=store, theme=theme, confirm=True) if encrypted_key else None
     crl_days = _parse_crl_days(flags["crl-days"], "--crl-days") if "crl-days" in flags else None
     if issuer is not None:
-        _init_intermediate(
-            store,
-            issuer,
-            opts,
-            key_secret=key_secret,
-            issuer_key_secret=issuer_key_secret,
-            crl_days=crl_days,
-            theme=theme,
-        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", TinyPkiDeprecationWarning)
+            _init_intermediate(
+                store,
+                issuer,
+                opts,
+                key_secret=key_secret,
+                issuer_key_secret=issuer_key_secret,
+                crl_days=crl_days,
+                theme=theme,
+            )
         if encrypted_key and "key-secret-file" in flags:
             _offer_to_remove_key_secret_file(Path(flags["key-secret-file"]), theme)
         elif not encrypted_key:
@@ -261,15 +272,17 @@ def _cmd_init(args: list[str], *, store: CertificateStore | None, theme: Theme) 
     org = opts["flags"].get("org", DEFAULT_ORGANIZATION_NAME)
     days = _parse_days(opts["flags"].get("days", str(DEFAULT_CA_VALIDITY_DAYS)), default=DEFAULT_CA_VALIDITY_DAYS)
     key_type, key_size = _parse_key_options(opts["flags"])
-    cert_pem, key_pem = generate_ca_certificate(
-        cn,
-        organization_name=org,
-        validity_days=days,
-        key_size=key_size,
-        key_type=key_type,
-        permitted_subtrees=_permitted_subtrees(opts),
-        path_length=path_length,
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", TinyPkiDeprecationWarning)
+        cert_pem, key_pem = generate_ca_certificate(
+            cn,
+            organization_name=org,
+            validity_days=days,
+            key_size=key_size,
+            key_type=key_type,
+            permitted_subtrees=_permitted_subtrees(opts),
+            path_length=path_length,
+        )
     store.write_ca(cert_pem, key_pem, key_secret=key_secret)
     store.publish_crl(validity_days=crl_days, key_secret=key_secret)
     print(theme.ok(f"CA created: {get_certificate_subject(cert_pem)}"))
@@ -394,12 +407,14 @@ def _cmd_check(args: list[str], *, store: CertificateStore | None, theme: Theme)
         payload = {"status": worst.value, "results": [_check_row_json(name, result) for name, result in rows]}
         print(json.dumps(payload, indent=2))
     else:
-        shown = [row for row in rows if row[1].status is not Status.OK] if "quiet" in opts["flags"] else rows
+        quiet = "quiet" in opts["flags"]
+        shown = [row for row in rows if row[1].status is not Status.OK or row[1].warnings] if quiet else rows
         _print_check_table(shown, theme)
         if shown or "quiet" not in opts["flags"]:
             print(_check_summary(rows, within=within, by=by))
     if worst is Status.OK:
-        return CHECK_EXIT_OK
+        strict_failure = "strict" in opts["flags"] and any(result.warnings for _, result in rows)
+        return CHECK_EXIT_WARNING if strict_failure else CHECK_EXIT_OK
     return CHECK_EXIT_WARNING if worst is Status.EXPIRING else CHECK_EXIT_CRITICAL
 
 
@@ -423,6 +438,9 @@ def _cmd_create(args: list[str], *, store: CertificateStore | None, theme: Theme
         raise ValueError("--keep-previous / --uri-san are only supported for client certificates")
     if "no-cn-san" in opts["flags"] and not opts["multi"].get("san"):
         raise ValueError("Expected --san with --no-cn-san; without --san the CN is the only SAN")
+    if _parse_key_options(opts["flags"])[0] == P256_KEY_TYPE:
+        _require_p256_opt_in(opts["flags"], f"--key-type {P256_KEY_TYPE}", "the new certificate", theme)
+    _warn_p256_ca(store, theme)
     key_secret = _key_secret(opts["flags"], store=store, theme=theme)
     default_days = DEFAULT_CLIENT_VALIDITY_DAYS if kind == "client" else DEFAULT_SERVER_VALIDITY_DAYS
     days = _parse_days(opts["flags"].get("days", str(default_days)), default=default_days)
@@ -433,6 +451,7 @@ def _cmd_create(args: list[str], *, store: CertificateStore | None, theme: Theme
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", TinyPkiWarning)
+        warnings.simplefilter("ignore", TinyPkiDeprecationWarning)  # already said, before signing
         if kind == "client":
             entry = store.issue_client(
                 name,
@@ -504,6 +523,11 @@ def _cmd_sign(args: list[str], *, store: CertificateStore | None, theme: Theme) 
         csr_pem = csr_path.read_bytes()
     except OSError as exc:
         raise ValueError(f"Expected a readable --csr file, got {csr_path} ({exc.strerror})") from exc
+    summary = inspect_csr(csr_pem)
+    # A CSR that fails policy anyway gets that refusal, not a request for the opt-in first.
+    if summary.key_type == P256_KEY_TYPE and not summary.problems:
+        _require_p256_opt_in(flags, f"signing the P-256 CSR {csr_path}", f"the CSR {csr_path}", theme)
+    _warn_p256_ca(store, theme)
     default_days = _SIGN_DEFAULT_DAYS[kind]
     days = _parse_days(flags.get("days", str(default_days)), default=default_days)
     org = flags.get("org")
@@ -519,6 +543,7 @@ def _cmd_sign(args: list[str], *, store: CertificateStore | None, theme: Theme) 
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", TinyPkiWarning)
+        warnings.simplefilter("ignore", TinyPkiDeprecationWarning)  # already said, before signing
         if kind == "client":
             entry = store.sign_client_csr(
                 name,
@@ -680,6 +705,7 @@ def _list_ca(store: CertificateStore, *, theme: Theme, as_json: bool) -> None:
                     "ocsp_url": store.ocsp_url,
                     "crl_url": store.crl_url,
                     "publish_hook": store.publish_hook,
+                    **_key_fields(ca_cert, "the CA"),
                 },
                 sort_keys=True,
             )
@@ -711,6 +737,7 @@ def _list_summary(store: CertificateStore, *, theme: Theme, as_json: bool) -> No
     intermediates = store.list_certificates(kind="intermediate", status="active")
     revoked = store.list_certificates(status="revoked")
     ca_cn = get_certificate_subject(store.read_ca_certificate()) if store.has_ca() else None
+    notices = _store_p256_notices(store, [*clients, *servers, *intermediates])
     if as_json:
         print(
             json.dumps(
@@ -721,6 +748,7 @@ def _list_summary(store: CertificateStore, *, theme: Theme, as_json: bool) -> No
                     "servers": len(servers),
                     "revoked": len(revoked),
                     "store": str(store.root),
+                    "warnings": notices,
                 },
                 sort_keys=True,
             )
@@ -735,6 +763,8 @@ def _list_summary(store: CertificateStore, *, theme: Theme, as_json: bool) -> No
         counts += f"  intermediates {len(intermediates)}"
     print(theme.dim(counts))
     print(theme.dim(f"store {store.root}"))
+    for notice in notices:
+        print(theme.warn(f"warning: {notice}"))
 
 
 def _print_entry_list(
@@ -745,6 +775,7 @@ def _print_entry_list(
     as_json: bool,
 ) -> None:
     superseded = store.superseded_serials()
+    keys = {e.serial_number: _entry_key_fields(store, e) for e in entries}
     if as_json:
         rows = [
             {
@@ -760,6 +791,7 @@ def _print_entry_list(
                 "cert_path": str(store.root / e.cert_path) if e.cert_path else "",
                 "key_path": str(store.root / e.key_path) if e.key_path else "",
                 "store": str(store.root),
+                **keys[e.serial_number],
             }
             for e in entries
         ]
@@ -774,9 +806,15 @@ def _print_entry_list(
         color = theme.error if entry.revoked_at else theme.ok
         note = f"  superseded by {newer}" if newer else ""
         uri = f"  uri={entry.uri_san}" if entry.uri_san else ""
+        fields = keys[entry.serial_number]
+        key = ""
+        if fields["key_type"] != "unknown":  # a deleted certificate has no file left to read
+            key = f"  key={_key_label(fields['key_type'], fields['key_size']).replace(' ', '-')}"
+        if fields["warnings"]:
+            key = theme.warn(f"{key} (deprecated)")
         print(
             f"{color(status)}  {entry.kind:6}  {entry.common_name}  "
-            f"serial={entry.serial_number}  expires={entry.not_valid_after}{uri}{theme.warn(note) if note else ''}"
+            f"serial={entry.serial_number}  expires={entry.not_valid_after}{uri}{key}{theme.warn(note) if note else ''}"
         )
 
 
@@ -1306,6 +1344,10 @@ def _print_cert_summary(
     print(f"expires   {expiry.isoformat()} ({status})")
     for reason in result.reasons:
         print(theme.dim(f"          {reason}"))
+    key_type, key_size = _certificate_key(cert_pem)
+    print(f"key       {_key_label(key_type, key_size)}")
+    for warning in result.warnings:
+        print(theme.warn(f"warning   {warning}"))
     print(f"fingerprint {get_certificate_fingerprint(cert_pem)}")
     sans = get_certificate_sans(cert_pem)
     if sans:
@@ -1316,11 +1358,13 @@ def _print_cert_summary(
 
 
 def _print_csr_summary(summary: CsrSummary, theme: Theme) -> None:
-    key = f"{summary.key_type} {summary.key_size}" if summary.key_size is not None else summary.key_type
+    key = _key_label(summary.key_type, summary.key_size)
     print(f"csr subject {summary.subject or '(empty)'}")
     if summary.sans:
         print(f"sans      {', '.join(summary.sans)}")
     print(f"key       {key}")
+    if summary.key_type == P256_KEY_TYPE:
+        print(theme.warn(f"warning   {p256_notice('this CSR')}; sign needs --allow-deprecated-key-type"))
     print(f"signature {summary.signature_hash or 'unknown'}")
     print(f"public key sha256 {summary.public_key_fingerprint or 'unavailable'}")
     if summary.requested_extensions:
@@ -1376,6 +1420,7 @@ def _check_row_json(name: str, result: CertificateStatus) -> dict[str, object]:
         "cutoff": result.cutoff.isoformat(),
         "days_remaining": result.days_remaining,
         "reasons": list(result.reasons),
+        "warnings": list(result.warnings),
     }
 
 
@@ -1396,6 +1441,9 @@ def _check_summary(rows: list[tuple[str, CertificateStatus]], *, within: timedel
         window = f"by {by.date().isoformat()}"
     else:
         window = "default window (a third of each lifetime, capped)"
+    on_p256 = sum(1 for _, result in rows if result.warnings)
+    if on_p256:
+        parts.append(f"{on_p256} with a warning")
     return f"check: {', '.join(parts) or 'nothing to check'}; {window}"
 
 
@@ -1572,6 +1620,66 @@ def _print_check_table(rows: list[tuple[str, CertificateStatus]], theme: Theme) 
         label = result.status.value.replace("_", " ")
         styled = _style_for(result.status, theme)(f"{label:<14}")
         print(f"{styled}{result.kind:<8}{name:<{name_width + 2}}{expires:<18}{remaining}")
+        for warning in result.warnings:
+            print(theme.warn(f"{'':<14}warning: {warning}"))
+
+
+class _KeyFields(TypedDict):
+    key_type: str
+    key_size: int | None
+    warnings: list[str]
+
+
+def _certificate_key(cert_pem: bytes) -> tuple[str, int | None]:
+    try:
+        return describe_public_key(load_certificate(cert_pem).public_key())
+    except (UnsupportedAlgorithm, ValueError):
+        return "unsupported", None
+
+
+def _entry_key_fields(store: CertificateStore, entry: IssuedCertificate) -> _KeyFields:
+    """Key facts for one listed entry; listing keeps working when its certificate cannot be read."""
+    try:
+        return _key_fields(store.read_certificate_pem(entry), entry.common_name)
+    except (OSError, ValueError):
+        return {"key_type": "unknown", "key_size": None, "warnings": []}
+
+
+def _key_fields(cert_pem: bytes, subject: str) -> _KeyFields:
+    key_type, key_size = _certificate_key(cert_pem)
+    notices = [p256_notice(subject)] if key_type == P256_KEY_TYPE else []
+    return {"key_type": key_type, "key_size": key_size, "warnings": notices}
+
+
+def _key_label(key_type: str, key_size: int | None) -> str:
+    return key_type if key_size is None else f"{key_type} {key_size}"
+
+
+def _require_p256_opt_in(flags: dict[str, str], what: str, subject: str, theme: Theme) -> None:
+    """Refuse to make a new P-256 certificate unless asked to; warn when allowed."""
+    if "allow-deprecated-key-type" not in flags and os.environ.get(_ALLOW_DEPRECATED_ENV) != "1":
+        raise ValueError(
+            f"Expected --allow-deprecated-key-type (or {_ALLOW_DEPRECATED_ENV}=1) for {what} since P-256 is "
+            f"deprecated; {P256_REPLACEMENT}"
+        )
+    print(theme.warn(f"warning: {p256_notice(subject)}"), file=sys.stderr)
+
+
+def _store_p256_notices(store: CertificateStore, entries: list[IssuedCertificate]) -> list[str]:
+    notices = list(_key_fields(store.read_ca_certificate(), "the CA")["warnings"]) if store.has_ca() else []
+    for entry in entries:
+        notices.extend(_entry_key_fields(store, entry)["warnings"])
+    return notices
+
+
+def _warn_p256_ca(store: CertificateStore, theme: Theme) -> None:
+    """Say so before a P-256 CA signs anything; problems reading it are the command's to report."""
+    try:
+        on_p256 = uses_p256(load_certificate(store.ca_cert_path.read_bytes()))
+    except (OSError, ValueError):
+        return
+    if on_p256:
+        print(theme.warn(f"warning: {p256_notice('the issuing CA')}"), file=sys.stderr)
 
 
 def _parse_days(raw: str, *, default: int) -> int:

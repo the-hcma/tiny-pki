@@ -19,6 +19,7 @@ from typing import Literal, get_args
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
+from tiny_pki._deprecated import warn_if_p256
 from tiny_pki._keys import load_private_key
 from tiny_pki.errors import TinyPkiError
 
@@ -122,6 +123,10 @@ def _configure(
 ) -> None:
     _require_matching_key(cert_pem, key_pem)
     ca_certs = _load_certificates(ca_cert_pem, "ca_cert_pem")
+    for cert in _load_certificates(cert_pem, "cert_pem"):
+        warn_if_p256(cert, "a certificate in cert_pem")
+    for cert in ca_certs:
+        warn_if_p256(cert, "a CA certificate in ca_cert_pem")
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     if max_tls_version is not None:
         if max_tls_version not in _MAX_TLS_VERSIONS:

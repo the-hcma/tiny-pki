@@ -24,8 +24,8 @@ from tiny_pki._keys import load_private_key
 from tiny_pki.store import CertificateStore
 from tiny_pki.tls import client_context, server_context
 
-_CA = generate_ca_certificate("TLS CA", key_type="ec-p256")
-_OTHER_CA = generate_ca_certificate("Other CA", key_type="ec-p256")
+_CA = generate_ca_certificate("TLS CA", key_type="ec-p384")
+_OTHER_CA = generate_ca_certificate("Other CA", key_type="ec-p384")
 
 
 @dataclass
@@ -47,8 +47,8 @@ def pki(tmp_path: Path) -> _Pki:
     store = CertificateStore(tmp_path / "store")
     store.write_ca(*_CA)
     store.publish_crl()
-    store.issue_server("localhost", ["localhost", "127.0.0.1"], key_type="ec-p256")
-    store.issue_client("alice", key_type="ec-p256")
+    store.issue_server("localhost", ["localhost", "127.0.0.1"], key_type="ec-p384")
+    store.issue_client("alice", key_type="ec-p384")
     return _Pki(store, _pair(store, "localhost"), _pair(store, "alice"), store.read_ca_certificate())
 
 
@@ -123,7 +123,7 @@ def test_a_client_from_another_ca_is_refused(pki: _Pki) -> None:
     other = CertificateStore(pki.store.root.parent / "other")
     other.write_ca(*_OTHER_CA)
     other.publish_crl()
-    other.issue_client("mallory", key_type="ec-p256")
+    other.issue_client("mallory", key_type="ec-p384")
     outcome = _handshake(server_context(*pki.server, pki.ca_pem), client_context(*_pair(other, "mallory"), pki.ca_pem))
     assert_that(outcome.reply, is_(None))
     assert_that(outcome.peer_cn, is_(None))
@@ -142,7 +142,7 @@ def test_a_revoked_client_is_refused_with_a_crl(pki: _Pki, max_version: ssl.TLSV
 
 @pytest.mark.parametrize("crl_check", ["leaf", "chain"])
 def test_a_live_client_passes_the_crl_check(pki: _Pki, crl_check: str) -> None:
-    pki.store.issue_client("bob", key_type="ec-p256")
+    pki.store.issue_client("bob", key_type="ec-p384")
     pki.store.revoke("bob")
     crl = pki.store.read_crl()
     assert crl is not None

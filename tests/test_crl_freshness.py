@@ -40,7 +40,7 @@ from tiny_pki import (
 from tiny_pki.cli.main import main
 from tiny_pki.store import CertificateStore, check_store
 
-_CA = generate_ca_certificate("Freshness CA", key_type="ec-p256")
+_CA = generate_ca_certificate("Freshness CA", key_type="ec-p384")
 _CRL_URL = "http://pki.home/crl.pem"
 
 
@@ -152,24 +152,24 @@ def _distribution_point(cert_pem: bytes) -> list[x509.DistributionPoint] | None:
 
 def test_leaves_carry_a_crl_distribution_point_only_when_asked() -> None:
     expected = [x509.DistributionPoint([x509.UniformResourceIdentifier(_CRL_URL)], None, None, None)]
-    server, _ = generate_server_certificate(*_CA, "api.home", ["api.home"], key_type="ec-p256", crl_url=_CRL_URL)
-    client, _ = generate_client_certificate(*_CA, "alice", key_type="ec-p256", crl_url=_CRL_URL)
+    server, _ = generate_server_certificate(*_CA, "api.home", ["api.home"], key_type="ec-p384", crl_url=_CRL_URL)
+    client, _ = generate_client_certificate(*_CA, "alice", key_type="ec-p384", crl_url=_CRL_URL)
     assert_that(_distribution_point(server), equal_to(expected))
     assert_that(_distribution_point(client), equal_to(expected))
-    assert_that(_distribution_point(generate_client_certificate(*_CA, "bob", key_type="ec-p256")[0]), is_(none()))
+    assert_that(_distribution_point(generate_client_certificate(*_CA, "bob", key_type="ec-p384")[0]), is_(none()))
 
 
 @pytest.mark.parametrize("url", ["ftp://pki.home/crl.pem", "pki.home/crl.pem", "http://"])
 def test_a_bad_crl_url_is_refused(url: str) -> None:
     assert_that(
-        calling(generate_client_certificate).with_args(*_CA, "alice", key_type="ec-p256", crl_url=url),
+        calling(generate_client_certificate).with_args(*_CA, "alice", key_type="ec-p384", crl_url=url),
         raises(TinyPkiError),
     )
 
 
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl not installed")
 def test_openssl_reads_the_crl_distribution_point(tmp_path: Path) -> None:
-    cert, _ = generate_client_certificate(*_CA, "alice", key_type="ec-p256", crl_url=_CRL_URL)
+    cert, _ = generate_client_certificate(*_CA, "alice", key_type="ec-p384", crl_url=_CRL_URL)
     (tmp_path / "leaf.pem").write_bytes(cert)
     text = subprocess.run(
         ["openssl", "x509", "-in", "leaf.pem", "-noout", "-text"],
@@ -184,10 +184,10 @@ def test_openssl_reads_the_crl_distribution_point(tmp_path: Path) -> None:
 
 def test_store_crl_url_applies_to_new_leaves_only(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    before = store.issue_client("before", key_type="ec-p256")
+    before = store.issue_client("before", key_type="ec-p384")
     store.set_crl_url(_CRL_URL)
     assert_that(CertificateStore(store.root).crl_url, equal_to(_CRL_URL))
-    after = store.issue_client("after", key_type="ec-p256")
+    after = store.issue_client("after", key_type="ec-p384")
     assert_that(_distribution_point(store.read_certificate_pem(before)), is_(none()))
     assert_that(_distribution_point(store.read_certificate_pem(after)), not_(none()))
     store.set_crl_url(None)
@@ -201,7 +201,7 @@ def test_cli_crl_url(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     assert_that(_run(root, "crl", "url", _CRL_URL, capsys=capsys)[1], contains_string("DER"))
     assert_that(_run(root, "crl", "url", capsys=capsys)[1].strip(), equal_to(_CRL_URL))
     assert_that(json.loads(_run(root, "list", "ca", "--json", capsys=capsys)[1]), has_entries(crl_url=_CRL_URL))
-    _run(root, "create", "server", "api.home", "--key-type", "ec-p256", "--yes", capsys=capsys)
+    _run(root, "create", "server", "api.home", "--key-type", "ec-p384", "--yes", capsys=capsys)
     entry = CertificateStore(root).get_certificate("api.home")
     assert entry is not None
     assert_that(_distribution_point(CertificateStore(root).read_certificate_pem(entry)), not_(none()))
@@ -242,7 +242,7 @@ def test_cli_runs_the_hook_after_every_publish(
     assert_that(_run(root, "crl", "hook", command, capsys=capsys)[0], equal_to(0))
     assert_that(_hook_runs(log), equal_to([]))
     assert_that(_run(root, "crl", "hook", capsys=capsys)[1].strip(), equal_to(command))
-    _run(root, "create", "client", "alice", "--key-type", "ec-p256", capsys=capsys)
+    _run(root, "create", "client", "alice", "--key-type", "ec-p384", capsys=capsys)
     runs_after_create = len(_hook_runs(log))
     _run(root, "list", capsys=capsys)
     _run(root, "check", capsys=capsys)
@@ -274,7 +274,7 @@ def test_cli_runs_the_hook_after_every_publish(
 def test_ocsp_publishes_run_the_hook(tmp_path: Path, hook: tuple[Path, str], capsys: CaptureFixture[str]) -> None:
     log, command = hook
     store = _store(tmp_path)
-    store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     store.set_publish_hook(command)
     _run(store.root, "ocsp", capsys=capsys)
     assert_that(len(_hook_runs(log)), equal_to(1))
@@ -315,7 +315,7 @@ def test_library_calls_never_run_the_hook_on_their_own(tmp_path: Path, hook: tup
     store = _store(tmp_path)
     assert_that(store.run_publish_hook(), is_(none()))
     store.set_publish_hook(command)
-    store.issue_client("alice", key_type="ec-p256")
+    store.issue_client("alice", key_type="ec-p384")
     store.revoke("alice")
     assert_that(_hook_runs(log), equal_to([]))
     assert_that(store.run_publish_hook(), equal_to(0))

@@ -25,6 +25,7 @@ from tiny_pki._csr import (
     require_signable_public_key,
     unsupported_requested_sans,
 )
+from tiny_pki._deprecated import warn_if_p256
 from tiny_pki._keys import (
     PrivateKey,
     generate_private_key,
@@ -155,6 +156,7 @@ def generate_ca_certificate(
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
         .sign(key, signature_hash(key))
     )
+    warn_if_p256(cert, "this CA")
     return _pem_pair(cert, key)
 
 
@@ -239,6 +241,8 @@ def generate_client_certificate(
         uri_san=uri_san,
     )
     _emit_warnings(pending_warnings)
+    warn_if_p256(ca_cert, "the issuing CA")
+    warn_if_p256(cert, "this certificate")
     return _pem_pair(cert, client_key)
 
 
@@ -314,6 +318,8 @@ def sign_client_csr(
         uri_san=uri_san,
     )
     _emit_warnings(pending_warnings)
+    warn_if_p256(ca_cert, "the issuing CA")
+    warn_if_p256(csr, "the CSR")
     return cert.public_bytes(serialization.Encoding.PEM)
 
 
@@ -390,6 +396,8 @@ def generate_server_certificate(
         crl_url=crl_url,
     )
     _emit_warnings(pending_warnings)
+    warn_if_p256(ca_cert, "the issuing CA")
+    warn_if_p256(cert, "this certificate")
     return _pem_pair(cert, server_key)
 
 
@@ -497,6 +505,8 @@ def sign_server_csr(
         crl_url=crl_url,
     )
     _emit_warnings(pending_warnings)
+    warn_if_p256(ca_cert, "the issuing CA")
+    warn_if_p256(csr, "the CSR")
     return cert.public_bytes(serialization.Encoding.PEM)
 
 
@@ -550,6 +560,8 @@ def generate_intermediate_ca_certificate(
         not_before=not_before,
         not_after=not_after,
     )
+    warn_if_p256(issuer_cert, "the issuing CA")
+    warn_if_p256(cert, "this intermediate CA")
     return _pem_pair(cert, key)
 
 
@@ -605,6 +617,8 @@ def sign_intermediate_csr(
         not_after=not_after,
     )
     _emit_warnings(pending_warnings)
+    warn_if_p256(issuer_cert, "the issuing CA")
+    warn_if_p256(csr, "the CSR")
     return cert.public_bytes(serialization.Encoding.PEM)
 
 

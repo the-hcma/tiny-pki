@@ -44,6 +44,9 @@ _KEY_SIZE = Flag(
     choices=("2048", "3072", "4096"),
 )
 _KEY_TYPE = Flag("key-type", "key algorithm (default rsa)", value="TYPE", choices=KEY_TYPES, allow_empty=True)
+_ALLOW_DEPRECATED_KEY_TYPE = Flag(
+    "allow-deprecated-key-type", "allow P-256 (ec-p256), which is deprecated and refused without this"
+)
 _SIGN_DAYS = Flag(
     "days",
     "validity in days (default 397 for clients, 90 for servers, 1825 for intermediates)",
@@ -79,9 +82,11 @@ COMMAND_FLAGS: dict[str, tuple[Flag, ...]] = {
         ),
         _PASSWORD_FILE,
         Flag("quiet", "print only rows that need attention"),
+        Flag("strict", "exit 1 when there is a warning (such as a P-256 key) and nothing worse"),
         Flag("within", "alert window in days (default: a third of each lifetime)", value="DAYS"),
     ),
     "create": (
+        _ALLOW_DEPRECATED_KEY_TYPE,
         Flag("allow-dn-special-chars", 'allow , + = " < > ; or a leading # in the CN'),
         Flag("allow-long-validity", "allow validity beyond the 200 / 825 day caps"),
         _DAYS,
@@ -118,6 +123,7 @@ COMMAND_FLAGS: dict[str, tuple[Flag, ...]] = {
         _PASSWORD_FILE,
     ),
     "init": (
+        _ALLOW_DEPRECATED_KEY_TYPE,
         Flag("cn", 'CA common name (default "Private CA")', value="NAME", allow_empty=True),
         Flag("crl-days", "CRL lifetime in days (1-365, default 7)", value="N"),
         Flag("days", "CA validity in days (default 3650; 1825 for an intermediate)", value="N", allow_empty=True),
@@ -160,6 +166,7 @@ COMMAND_FLAGS: dict[str, tuple[Flag, ...]] = {
     "show": (),
     "sign": (
         Flag("accept-csr-sans", "server only: also include the SANs the CSR requests, without asking"),
+        _ALLOW_DEPRECATED_KEY_TYPE,
         Flag("allow-dn-special-chars", 'allow , + = " < > ; or a leading # in the CN'),
         Flag("allow-long-validity", "allow validity beyond the 200 / 825 day caps"),
         Flag("csr", "the certificate signing request (PEM or DER)", value="PATH", path=True),

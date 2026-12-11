@@ -27,15 +27,15 @@ from tiny_pki import (
 )
 from tiny_pki.ocsp import ForeignCertificateError
 
-_CA_CERT, _CA_KEY = generate_ca_certificate("OCSP CA", key_type="ec-p256")
-_OTHER_CA_CERT, _OTHER_CA_KEY = generate_ca_certificate("Other CA", key_type="ec-p256")
-_SERVER_PEM, _ = generate_server_certificate(_CA_CERT, _CA_KEY, "api.home", ["api.home"], key_type="ec-p256")
+_CA_CERT, _CA_KEY = generate_ca_certificate("OCSP CA", key_type="ec-p384")
+_OTHER_CA_CERT, _OTHER_CA_KEY = generate_ca_certificate("Other CA", key_type="ec-p384")
+_SERVER_PEM, _ = generate_server_certificate(_CA_CERT, _CA_KEY, "api.home", ["api.home"], key_type="ec-p384")
 _SERVER = x509.load_pem_x509_certificate(_SERVER_PEM)
 _REVOKED_AT = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
 
 
 def _csr() -> bytes:
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     builder = x509.CertificateSigningRequestBuilder().subject_name(x509.Name([]))
     return builder.sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM)
 
@@ -85,7 +85,7 @@ def _respond(request_der: bytes, *, issued: set[int], revoked: list[tuple[int, d
 
 def test_a_foreign_certificate_cannot_be_pre_signed() -> None:
     foreign, _ = generate_server_certificate(
-        _OTHER_CA_CERT, _OTHER_CA_KEY, "api.home", ["api.home"], key_type="ec-p256"
+        _OTHER_CA_CERT, _OTHER_CA_KEY, "api.home", ["api.home"], key_type="ec-p384"
     )
     assert_that(
         calling(generate_ocsp_response_for_certificate).with_args(_CA_CERT, _CA_KEY, foreign, revoked_entries=[]),
@@ -100,17 +100,17 @@ def test_a_malformed_request_gets_an_unsigned_malformed_response() -> None:
 
 def test_a_request_for_another_issuer_is_unauthorized() -> None:
     foreign_pem, _ = generate_server_certificate(
-        _OTHER_CA_CERT, _OTHER_CA_KEY, "api.home", ["api.home"], key_type="ec-p256"
+        _OTHER_CA_CERT, _OTHER_CA_KEY, "api.home", ["api.home"], key_type="ec-p384"
     )
     request = _request(x509.load_pem_x509_certificate(foreign_pem), issuer_pem=_OTHER_CA_CERT)
     response = ocsp.load_der_ocsp_response(_respond(request, issued={_SERVER.serial_number}))
     assert_that(response.response_status, equal_to(ocsp.OCSPResponseStatus.UNAUTHORIZED))
 
 
-@pytest.mark.parametrize(("key_type", "key_size"), [("ec-p256", None), ("rsa", 2048)])
+@pytest.mark.parametrize(("key_type", "key_size"), [("ec-p384", None), ("rsa", 2048)])
 def test_issuer_hashes_match_what_clients_compute_for_each_ca_key_type(key_type: KeyType, key_size: int | None) -> None:
     ca_cert, ca_key = generate_ca_certificate("Key type CA", key_type=key_type, key_size=key_size)
-    leaf_pem, _ = generate_client_certificate(ca_cert, ca_key, "alice", key_type="ec-p256")
+    leaf_pem, _ = generate_client_certificate(ca_cert, ca_key, "alice", key_type="ec-p384")
     leaf = x509.load_pem_x509_certificate(leaf_pem)
     for algorithm in (hashes.SHA1(), hashes.SHA256()):
         request = _request(leaf, issuer_pem=ca_cert, algorithm=algorithm)
@@ -124,9 +124,9 @@ def test_issuer_hashes_match_what_clients_compute_for_each_ca_key_type(key_type:
 
 def test_leaves_carry_the_ocsp_url_only_when_given() -> None:
     url = "http://ocsp.home/"
-    client, _ = generate_client_certificate(_CA_CERT, _CA_KEY, "alice", key_type="ec-p256", ocsp_url=url)
+    client, _ = generate_client_certificate(_CA_CERT, _CA_KEY, "alice", key_type="ec-p384", ocsp_url=url)
     server, _ = generate_server_certificate(
-        _CA_CERT, _CA_KEY, "api.home", ["api.home"], key_type="ec-p256", ocsp_url=f"  {url} "
+        _CA_CERT, _CA_KEY, "api.home", ["api.home"], key_type="ec-p384", ocsp_url=f"  {url} "
     )
     signed_client = sign_client_csr(_CA_CERT, _CA_KEY, _csr(), "bob", ocsp_url=url)
     signed_server = sign_server_csr(_CA_CERT, _CA_KEY, _csr(), "web.home", ["web.home"], ocsp_url=url)
@@ -140,7 +140,7 @@ def test_leaves_carry_the_ocsp_url_only_when_given() -> None:
 )
 def test_leaves_refuse_an_ocsp_url_that_is_not_http(url: str) -> None:
     assert_that(
-        calling(generate_client_certificate).with_args(_CA_CERT, _CA_KEY, "alice", key_type="ec-p256", ocsp_url=url),
+        calling(generate_client_certificate).with_args(_CA_CERT, _CA_KEY, "alice", key_type="ec-p384", ocsp_url=url),
         raises(TinyPkiError, "Expected an http:// or https:// URL"),
     )
 
