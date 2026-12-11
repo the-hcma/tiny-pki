@@ -44,7 +44,7 @@ from tiny_pki.constants import (
     VALIDITY_PRESETS,
     KeyType,
 )
-from tiny_pki.errors import TinyPkiError, TinyPkiWarning
+from tiny_pki.errors import TinyPkiDeprecationWarning, TinyPkiError, TinyPkiWarning
 from tiny_pki.inspect import (
     CertificateIdentity,
     CsrSummary,
@@ -106,6 +106,7 @@ __all__ = [
     "MIN_PKCS12_PASSWORD_LENGTH",
     "PUBLISH_HOOK_TIMEOUT_SECONDS",
     "Status",
+    "TinyPkiDeprecationWarning",
     "TinyPkiError",
     "TinyPkiWarning",
     "URI_SUBTREE_PREFIX",

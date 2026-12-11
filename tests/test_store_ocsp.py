@@ -21,7 +21,7 @@ from tiny_pki import TinyPkiError, generate_ca_certificate
 from tiny_pki.cli.main import main
 from tiny_pki.store import _HELD_LOCKS, CertificateStore, IssuedCertificate  # pyright: ignore[reportPrivateUsage]
 
-_CA = generate_ca_certificate("Store OCSP CA", key_type="ec-p256")
+_CA = generate_ca_certificate("Store OCSP CA", key_type="ec-p384")
 
 
 def _cert(store: CertificateStore, name: str) -> x509.Certificate:
@@ -69,12 +69,12 @@ def _store(tmp_path: Path, *, key_secret: str | None = None) -> CertificateStore
 
 def test_cli_ocsp_publish_url_and_disable(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
-    _run(root, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(root, "init", "--key-type", "ec-p384", capsys=capsys)
     out, _ = _run(root, "ocsp", "url", capsys=capsys)
     assert_that(out, contains_string("no OCSP URL"))
     _run(root, "ocsp", "url", "http://ocsp.home/", capsys=capsys)
     assert_that(_run(root, "ocsp", "url", capsys=capsys)[0].strip(), equal_to("http://ocsp.home/"))
-    _run(root, "create", "server", "api.home", "--san", "api.home", "--key-type", "ec-p256", capsys=capsys)
+    _run(root, "create", "server", "api.home", "--san", "api.home", "--key-type", "ec-p384", capsys=capsys)
     store = CertificateStore(root)
     assert_that(_ocsp_urls(_cert(store, "api.home")), equal_to(["http://ocsp.home/"]))
 
@@ -90,7 +90,7 @@ def test_cli_ocsp_publish_url_and_disable(tmp_path: Path, capsys: CaptureFixture
     assert_that(out, contains_string("valid 3 days per publish"))
 
     _run(root, "ocsp", "url", "--clear", capsys=capsys)
-    _run(root, "create", "server", "web.home", "--san", "web.home", "--key-type", "ec-p256", capsys=capsys)
+    _run(root, "create", "server", "web.home", "--san", "web.home", "--key-type", "ec-p384", capsys=capsys)
     assert_that(_ocsp_urls(_cert(store, "web.home")), is_(empty()))
     assert_that(sorted(p.name for p in store.ocsp_dir.iterdir()), equal_to(["api.home.der", "web.home.der"]))
 
@@ -120,7 +120,7 @@ def test_cli_ocsp_refuses_bad_invocations(
     tmp_path: Path, capsys: CaptureFixture[str], words: tuple[str, ...], message: str
 ) -> None:
     root = tmp_path / "store"
-    _run(root, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(root, "init", "--key-type", "ec-p384", capsys=capsys)
     _, err = _run(root, *words, capsys=capsys, expect_ok=False)
     assert_that(err, contains_string(message))
     assert_that(CertificateStore(root).ocsp_url, is_(None))
@@ -129,10 +129,10 @@ def test_cli_ocsp_refuses_bad_invocations(
 
 def test_certificates_from_a_replaced_ca_do_not_block_crl_publishing(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.issue_server("old.home", ["old.home"], key_type="ec-p256")
+    store.issue_server("old.home", ["old.home"], key_type="ec-p384")
     store.publish_ocsp()
-    store.write_ca(*generate_ca_certificate("Replacement CA", key_type="ec-p256"), force=True)
-    store.issue_server("new.home", ["new.home"], key_type="ec-p256")
+    store.write_ca(*generate_ca_certificate("Replacement CA", key_type="ec-p384"), force=True)
+    store.issue_server("new.home", ["new.home"], key_type="ec-p384")
     store.publish_crl()
     assert_that(sorted(p.name for p in store.ocsp_dir.iterdir()), equal_to(["new.home.der"]))
     store.revoke("new.home")
@@ -141,15 +141,15 @@ def test_certificates_from_a_replaced_ca_do_not_block_crl_publishing(tmp_path: P
 
 def test_every_crl_publish_refreshes_the_responses_until_disabled(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.issue_server("api.home", ["api.home"], key_type="ec-p256")
-    store.issue_client("alice", key_type="ec-p256")
+    store.issue_server("api.home", ["api.home"], key_type="ec-p384")
+    store.issue_client("alice", key_type="ec-p384")
     written = store.publish_ocsp()
     assert_that([p.name for p in written], equal_to(["api.home.der"]))
     response = store.ocsp_dir / "api.home.der"
     assert_that(_status(response), equal_to(ocsp.OCSPCertStatus.GOOD))
     assert_that(store.ocsp_validity_days, equal_to(7))
 
-    first = store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    first = store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     assert_that(
         ocsp.load_der_ocsp_response(response.read_bytes()).serial_number, equal_to(int(first.serial_number, 16))
     )
@@ -158,20 +158,20 @@ def test_every_crl_publish_refreshes_the_responses_until_disabled(tmp_path: Path
     store.delete("api.home")
     assert_that(list(store.ocsp_dir.iterdir()), is_(empty()))
 
-    store.issue_server("web.home", ["web.home"], key_type="ec-p256")
+    store.issue_server("web.home", ["web.home"], key_type="ec-p384")
     assert_that([p.name for p in store.ocsp_dir.iterdir()], equal_to(["web.home.der"]))
     store.disable_ocsp()
-    store.issue_server("db.home", ["db.home"], key_type="ec-p256")
+    store.issue_server("db.home", ["db.home"], key_type="ec-p384")
     store.publish_crl()
     assert_that(store.ocsp_dir.exists(), is_(False))
 
 
 def test_live_certificate_keeps_the_stable_name_next_to_a_revoked_one(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    old = store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    old = store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     store.revoke("api.home")
-    new = store.issue_server("api.home", ["api.home"], key_type="ec-p256")
-    store.issue_server("api home", ["api.home"], key_type="ec-p256", include_common_name_in_sans=False)
+    new = store.issue_server("api.home", ["api.home"], key_type="ec-p384")
+    store.issue_server("api home", ["api.home"], key_type="ec-p384", include_common_name_in_sans=False)
     store.publish_ocsp()
     names = sorted(p.name for p in store.ocsp_dir.iterdir())
     assert_that(names, equal_to(sorted(["api.home.der", f"api.home-{old.serial_number}.der", "api_home.der"])))
@@ -186,9 +186,9 @@ def test_live_certificate_keeps_the_stable_name_next_to_a_revoked_one(tmp_path: 
 def test_newest_revoked_certificate_keeps_the_stable_name(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.publish_ocsp()
-    old = store.issue_server("web1", ["web1.home"], key_type="ec-p256")
+    old = store.issue_server("web1", ["web1.home"], key_type="ec-p384")
     store.revoke(f"0x{old.serial_number}")
-    new = store.issue_server("web1", ["web1.home"], key_type="ec-p256")
+    new = store.issue_server("web1", ["web1.home"], key_type="ec-p384")
     store.revoke(f"0x{new.serial_number}")
     names = sorted(p.name for p in store.ocsp_dir.iterdir())
     assert_that(names, equal_to(sorted(["web1.der", f"web1-{old.serial_number}.der"])))
@@ -202,8 +202,8 @@ def test_newest_revoked_certificate_keeps_the_stable_name(tmp_path: Path) -> Non
 def test_common_names_sharing_a_file_name_never_get_the_stable_name(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.publish_ocsp()
-    live = store.issue_server("web_home", ["web.home"], key_type="ec-p256", include_common_name_in_sans=False)
-    other = store.issue_server("web!home", ["other.home"], key_type="ec-p256", include_common_name_in_sans=False)
+    live = store.issue_server("web_home", ["web.home"], key_type="ec-p384", include_common_name_in_sans=False)
+    other = store.issue_server("web!home", ["other.home"], key_type="ec-p384", include_common_name_in_sans=False)
     store.revoke(f"0x{other.serial_number}")
     names = sorted(p.name for p in store.ocsp_dir.iterdir())
     assert_that(
@@ -214,13 +214,13 @@ def test_common_names_sharing_a_file_name_never_get_the_stable_name(tmp_path: Pa
 
 def test_writes_refresh_only_the_changed_server_responses(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     store.publish_ocsp()
     response = store.ocsp_dir / "api.home.der"
     before = response.read_bytes()
-    store.issue_client("alice", key_type="ec-p256")
+    store.issue_client("alice", key_type="ec-p384")
     store.revoke("alice")
-    store.issue_server("web.home", ["web.home"], key_type="ec-p256")
+    store.issue_server("web.home", ["web.home"], key_type="ec-p384")
     store.revoke("web.home")
     assert_that(response.read_bytes(), equal_to(before))
     assert_that(_status(store.ocsp_dir / "web.home.der"), equal_to(ocsp.OCSPCertStatus.REVOKED))
@@ -230,7 +230,7 @@ def test_writes_refresh_only_the_changed_server_responses(tmp_path: Path) -> Non
 
 def test_disable_ocsp_leaves_foreign_files_alone(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     store.publish_ocsp()
     stray = store.ocsp_dir / ".DS_Store"
     stray.write_bytes(b"fake")
@@ -241,7 +241,7 @@ def test_disable_ocsp_leaves_foreign_files_alone(tmp_path: Path) -> None:
 
 def test_ocsp_directory_is_key_free_and_world_readable(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     store.publish_ocsp(validity_days=2)
     assert_that(stat.S_IMODE(store.ocsp_dir.stat().st_mode), equal_to(0o755))
     assert_that(stat.S_IMODE((store.ocsp_dir / "api.home.der").stat().st_mode), equal_to(0o644))
@@ -253,7 +253,7 @@ def test_ocsp_directory_is_key_free_and_world_readable(tmp_path: Path) -> None:
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="needs the openssl CLI")
 def test_openssl_accepts_the_stapled_response(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    entry = store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    entry = store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     store.publish_ocsp()
     ca = str(store.public_dir / "ca.crt")
     command = [
@@ -267,7 +267,7 @@ def test_openssl_accepts_the_stapled_response(tmp_path: Path) -> None:
 
 def test_respond_ocsp_reads_the_index_once_under_the_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     store = _store(tmp_path)
-    store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     request = _request(store, _cert(store, "api.home"))
     reads: list[bool] = []
     read_index = CertificateStore._read_index  # pyright: ignore[reportPrivateUsage]
@@ -284,8 +284,8 @@ def test_respond_ocsp_reads_the_index_once_under_the_lock(tmp_path: Path, monkey
 
 def test_respond_ocsp_answers_from_the_index(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    live = store.issue_server("api.home", ["api.home"], key_type="ec-p256")
-    store.issue_client("alice", key_type="ec-p256")
+    live = store.issue_server("api.home", ["api.home"], key_type="ec-p384")
+    store.issue_client("alice", key_type="ec-p384")
     alice = _cert(store, "alice")
     store.revoke("alice")
     store.delete("alice")
@@ -296,10 +296,10 @@ def test_respond_ocsp_answers_from_the_index(tmp_path: Path) -> None:
     assert_that(revoked.certificate_status, equal_to(ocsp.OCSPCertStatus.REVOKED))
 
     other = CertificateStore(tmp_path / "other")
-    other.write_ca(*generate_ca_certificate("Other CA", key_type="ec-p256"))
+    other.write_ca(*generate_ca_certificate("Other CA", key_type="ec-p384"))
     other.publish_crl()
     stranger = x509.load_pem_x509_certificate(
-        other.read_certificate_pem(other.issue_server("api.home", ["api.home"], key_type="ec-p256"))
+        other.read_certificate_pem(other.issue_server("api.home", ["api.home"], key_type="ec-p384"))
     )
     request = ocsp.OCSPRequestBuilder().add_certificate_by_hash(
         good.issuer_name_hash, good.issuer_key_hash, stranger.serial_number, hashes.SHA1()
@@ -310,11 +310,11 @@ def test_respond_ocsp_answers_from_the_index(tmp_path: Path) -> None:
 
 def test_set_ocsp_url_applies_to_every_later_leaf(tmp_path: Path) -> None:
     store = _store(tmp_path)
-    before = store.issue_client("before", key_type="ec-p256")
+    before = store.issue_client("before", key_type="ec-p384")
     store.set_ocsp_url(" https://pki.home/ocsp ")
     assert_that(store.ocsp_url, equal_to("https://pki.home/ocsp"))
-    store.issue_client("alice", key_type="ec-p256")
-    store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    store.issue_client("alice", key_type="ec-p384")
+    store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     for name in ("alice", "api.home"):
         assert_that(_ocsp_urls(_cert(store, name)), equal_to(["https://pki.home/ocsp"]))
     assert_that(_ocsp_urls(_cert(store, before.common_name)), is_(empty()))
@@ -327,7 +327,7 @@ def test_set_ocsp_url_applies_to_every_later_leaf(tmp_path: Path) -> None:
 def test_stapling_with_an_encrypted_ca_needs_the_secret(tmp_path: Path) -> None:
     secret = "s" * 32
     store = _store(tmp_path, key_secret=secret)
-    store.issue_server("api.home", ["api.home"], key_type="ec-p256", key_secret=secret)
+    store.issue_server("api.home", ["api.home"], key_type="ec-p384", key_secret=secret)
     assert_that(calling(store.publish_ocsp), raises(TinyPkiError, "encrypted"))
     assert_that(store.ocsp_validity_days, is_(None))
     store.publish_ocsp(key_secret=secret)

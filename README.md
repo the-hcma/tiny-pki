@@ -11,7 +11,7 @@ It comes in two layers; use either:
 
 What it covers:
 
-- CA, client and server certificates with RSA (the default) or ECDSA P-384 or P-256 keys, mixed freely under one CA.
+- CA, client and server certificates with RSA (the default) or ECDSA P-384 keys, mixed freely under one CA (P-256 is deprecated).
 - Intermediate CAs (`init --path-length 1`, then `init --intermediate-of` or `sign intermediate`), so the root can stay offline.
 - Name Constraints, so a stolen CA key cannot impersonate public sites.
 - CRLs with monotonic numbers, OCSP responses for stapling (`tiny-pki ocsp`), and a key-free `public/` directory to hand to a sandboxed TLS server.
@@ -53,9 +53,9 @@ from tiny_pki import (
 
 # Constrain every name type (DNS and IP) your devices use; without
 # permitted_subtrees the CA can sign any name, including public sites.
-ca_cert, ca_key = generate_ca_certificate("Home CA", key_type="ec-p256", permitted_subtrees=["home", "192.168.0.0/16"])
+ca_cert, ca_key = generate_ca_certificate("Home CA", key_type="ec-p384", permitted_subtrees=["home", "192.168.0.0/16"])
 
-client_cert, client_key = generate_client_certificate(ca_cert, ca_key, "alice", key_type="ec-p256")
+client_cert, client_key = generate_client_certificate(ca_cert, ca_key, "alice", key_type="ec-p384")
 server_cert, server_key = generate_server_certificate(ca_cert, ca_key, "api.home", ["api.home"])
 print(get_certificate_fingerprint(client_cert))  # SHA-256, colon-separated hex
 

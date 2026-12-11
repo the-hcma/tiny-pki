@@ -29,7 +29,7 @@ from tiny_pki import (
     sign_intermediate_csr,
 )
 
-_ROOT = generate_ca_certificate("Root CA", key_type="ec-p256", path_length=1, permitted_subtrees=["home.arpa"])
+_ROOT = generate_ca_certificate("Root CA", key_type="ec-p384", path_length=1, permitted_subtrees=["home.arpa"])
 
 
 def _basic_constraints(cert_pem: bytes) -> x509.Extension[x509.BasicConstraints]:
@@ -38,7 +38,7 @@ def _basic_constraints(cert_pem: bytes) -> x509.Extension[x509.BasicConstraints]
 
 
 def _csr(common_name: str, *, with_ca_extension: bool = False) -> tuple[bytes, ec.EllipticCurvePrivateKey]:
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     builder = x509.CertificateSigningRequestBuilder().subject_name(
         x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
     )
@@ -54,7 +54,7 @@ def _permitted(cert_pem: bytes) -> list[str]:
 
 
 def test_root_path_length_defaults_to_zero_and_accepts_one() -> None:
-    default_cert, _ = generate_ca_certificate("Leaf-only CA", key_type="ec-p256")
+    default_cert, _ = generate_ca_certificate("Leaf-only CA", key_type="ec-p384")
     assert_that(_basic_constraints(default_cert).value.path_length, equal_to(0))
     assert_that(_basic_constraints(_ROOT[0]).value.path_length, equal_to(1))
 
@@ -62,13 +62,13 @@ def test_root_path_length_defaults_to_zero_and_accepts_one() -> None:
 @pytest.mark.parametrize("path_length", [2, -1, True])
 def test_root_path_length_rejects_other_values(path_length: int) -> None:
     assert_that(
-        calling(generate_ca_certificate).with_args("Root", key_type="ec-p256", path_length=path_length),
+        calling(generate_ca_certificate).with_args("Root", key_type="ec-p384", path_length=path_length),
         raises(TinyPkiError, "Expected path_length 0"),
     )
 
 
 def test_intermediate_profile_chains_to_the_root() -> None:
-    cert_pem, key_pem = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p256")
+    cert_pem, key_pem = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p384")
     cert = x509.load_pem_x509_certificate(cert_pem)
     root = x509.load_pem_x509_certificate(_ROOT[0])
     cert.verify_directly_issued_by(root)
@@ -90,10 +90,10 @@ def test_intermediate_profile_chains_to_the_root() -> None:
 
 
 def test_intermediate_inherits_and_narrows_name_constraints() -> None:
-    inherited, _ = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p256")
+    inherited, _ = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p384")
     assert_that(_permitted(inherited), equal_to(["home.arpa"]))
     narrowed, key = generate_intermediate_ca_certificate(
-        *_ROOT, "Lab CA", key_type="ec-p256", permitted_subtrees=["lab.home.arpa"]
+        *_ROOT, "Lab CA", key_type="ec-p384", permitted_subtrees=["lab.home.arpa"]
     )
     assert_that(_permitted(narrowed), equal_to(["lab.home.arpa"]))
     assert_that(
@@ -105,15 +105,15 @@ def test_intermediate_inherits_and_narrows_name_constraints() -> None:
 def test_intermediate_refuses_subtrees_outside_the_issuer() -> None:
     assert_that(
         calling(generate_intermediate_ca_certificate).with_args(
-            *_ROOT, "Wide CA", key_type="ec-p256", permitted_subtrees=["example.com"]
+            *_ROOT, "Wide CA", key_type="ec-p384", permitted_subtrees=["example.com"]
         ),
         raises(TinyPkiError, "within the issuer's permitted names"),
     )
 
 
 def test_unconstrained_root_gives_an_unconstrained_intermediate() -> None:
-    root = generate_ca_certificate("Open Root", key_type="ec-p256", path_length=1)
-    cert_pem, _ = generate_intermediate_ca_certificate(*root, "Open Issuing", key_type="ec-p256")
+    root = generate_ca_certificate("Open Root", key_type="ec-p384", path_length=1)
+    cert_pem, _ = generate_intermediate_ca_certificate(*root, "Open Issuing", key_type="ec-p384")
     cert = x509.load_pem_x509_certificate(cert_pem)
     assert_that(
         calling(cert.extensions.get_extension_for_class).with_args(x509.NameConstraints),
@@ -122,29 +122,29 @@ def test_unconstrained_root_gives_an_unconstrained_intermediate() -> None:
 
 
 def test_intermediate_refuses_a_leaf_only_issuer() -> None:
-    leaf_only = generate_ca_certificate("Leaf-only CA", key_type="ec-p256")
+    leaf_only = generate_ca_certificate("Leaf-only CA", key_type="ec-p384")
     assert_that(
-        calling(generate_intermediate_ca_certificate).with_args(*leaf_only, "Issuing CA", key_type="ec-p256"),
+        calling(generate_intermediate_ca_certificate).with_args(*leaf_only, "Issuing CA", key_type="ec-p384"),
         raises(TinyPkiError, r"path_length=1 \(CLI: init --path-length 1\)"),
     )
-    intermediate = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p256")
+    intermediate = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p384")
     assert_that(
-        calling(generate_intermediate_ca_certificate).with_args(*intermediate, "Nested CA", key_type="ec-p256"),
+        calling(generate_intermediate_ca_certificate).with_args(*intermediate, "Nested CA", key_type="ec-p384"),
         raises(TinyPkiError, "signs only leaves"),
     )
 
 
 def test_intermediate_refuses_a_non_ca_issuer() -> None:
-    root = generate_ca_certificate("Open Root", key_type="ec-p256", path_length=1)
-    leaf = generate_server_certificate(*root, "host.example", ["host.example"], key_type="ec-p256")
+    root = generate_ca_certificate("Open Root", key_type="ec-p384", path_length=1)
+    leaf = generate_server_certificate(*root, "host.example", ["host.example"], key_type="ec-p384")
     assert_that(
-        calling(generate_intermediate_ca_certificate).with_args(*leaf, "Issuing CA", key_type="ec-p256"),
+        calling(generate_intermediate_ca_certificate).with_args(*leaf, "Issuing CA", key_type="ec-p384"),
         raises(TinyPkiError, "Expected a CA certificate as the issuer"),
     )
 
 
 def test_intermediate_refuses_an_issuer_without_key_cert_sign() -> None:
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "No keyCertSign CA")])
     now = datetime.now(UTC)
     usage = x509.KeyUsage(
@@ -175,7 +175,7 @@ def test_intermediate_refuses_an_issuer_without_key_cert_sign() -> None:
         key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()),
     )
     assert_that(
-        calling(generate_intermediate_ca_certificate).with_args(*issuer, "Issuing CA", key_type="ec-p256"),
+        calling(generate_intermediate_ca_certificate).with_args(*issuer, "Issuing CA", key_type="ec-p384"),
         raises(TinyPkiError, "Key Usage allows keyCertSign"),
     )
     assert_that(
@@ -185,12 +185,12 @@ def test_intermediate_refuses_an_issuer_without_key_cert_sign() -> None:
 
 
 def test_intermediate_may_not_outlive_its_issuer() -> None:
-    root = generate_ca_certificate("Short Root", key_type="ec-p256", path_length=1, validity_days=365)
+    root = generate_ca_certificate("Short Root", key_type="ec-p384", path_length=1, validity_days=365)
     assert_that(
-        calling(generate_intermediate_ca_certificate).with_args(*root, "Issuing CA", key_type="ec-p256"),
+        calling(generate_intermediate_ca_certificate).with_args(*root, "Issuing CA", key_type="ec-p384"),
         raises(TinyPkiError, "expire by its issuer's notAfter"),
     )
-    cert_pem, _ = generate_intermediate_ca_certificate(*root, "Issuing CA", key_type="ec-p256", validity_days=364)
+    cert_pem, _ = generate_intermediate_ca_certificate(*root, "Issuing CA", key_type="ec-p384", validity_days=364)
     not_after = x509.load_pem_x509_certificate(cert_pem).not_valid_after_utc
     assert_that(not_after <= x509.load_pem_x509_certificate(root[0]).not_valid_after_utc, is_(True))
 
@@ -211,7 +211,7 @@ def test_sign_intermediate_csr_uses_only_the_public_key_and_warns() -> None:
 
 
 def test_pkcs12_carries_the_whole_chain() -> None:
-    intermediate = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p256")
+    intermediate = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p384")
     leaf_pem, leaf_key = generate_server_certificate(*intermediate, "nas.home.arpa", ["nas.home.arpa"])
     p12 = generate_pkcs12(leaf_pem, leaf_key, intermediate[0] + _ROOT[0], "nas", b"fake-test-password-123")
     bundle = pkcs12.load_pkcs12(p12, b"fake-test-password-123")
@@ -220,7 +220,7 @@ def test_pkcs12_carries_the_whole_chain() -> None:
 
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl not installed")
 def test_openssl_verifies_the_chain(tmp_path: Path) -> None:
-    intermediate = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p256")
+    intermediate = generate_intermediate_ca_certificate(*_ROOT, "Issuing CA", key_type="ec-p384")
     leaf_pem, _ = generate_server_certificate(*intermediate, "nas.home.arpa", ["nas.home.arpa"])
     (tmp_path / "root.pem").write_bytes(_ROOT[0])
     (tmp_path / "intermediate.pem").write_bytes(intermediate[0])

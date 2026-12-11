@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from tiny_pki._certs import load_certificate
+from tiny_pki._deprecated import p256_notice, uses_p256
 from tiny_pki.constants import MAX_CA_WARNING_DAYS, MAX_LEAF_WARNING_DAYS
 from tiny_pki.errors import TinyPkiError
 
@@ -33,6 +34,9 @@ class CertificateStatus:
     its CA, the earlier of the leaf's and the CA's ``notAfter``. The default
     warning window still follows the leaf's own lifetime (its renewal cadence). For a CRL,
     ``not_before`` / ``not_after`` are ``lastUpdate`` / ``nextUpdate``.
+
+    ``warnings`` holds findings that do not change ``status``: today, that the
+    certificate's key is on P-256, which is deprecated.
     """
 
     kind: CertificateKind
@@ -45,6 +49,7 @@ class CertificateStatus:
     days_remaining: int | None
     status: Status
     reasons: tuple[str, ...]
+    warnings: tuple[str, ...] = ()
 
 
 class Status(StrEnum):
@@ -135,6 +140,7 @@ def check_certificate(
         now=now,
         cutoff=cutoff,
         reasons=reasons,
+        warnings=(p256_notice("this certificate"),) if uses_p256(cert) else (),
     )
 
 
@@ -300,6 +306,7 @@ def _result(
     now: datetime,
     cutoff: datetime,
     reasons: list[tuple[Status, str]],
+    warnings: tuple[str, ...] = (),
 ) -> CertificateStatus:
     status = max((s for s, _ in reasons), key=lambda s: s.severity, default=Status.OK)
     days_remaining = None if not_after is None else math.floor((not_after - now) / timedelta(days=1))
@@ -314,6 +321,7 @@ def _result(
         days_remaining=days_remaining,
         status=status,
         reasons=tuple(message for _, message in reasons),
+        warnings=warnings,
     )
 
 

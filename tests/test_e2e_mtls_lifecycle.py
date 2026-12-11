@@ -817,14 +817,14 @@ def _sign_rogue_server_leaf(ca_cert_pem: bytes, ca_key_pem: bytes, dns_name: str
 
 @pytest.mark.parametrize(
     ("ca_type", "leaf_type"),
-    [("ec-p256", "ec-p256"), ("rsa", "ec-p256"), ("ec-p256", "rsa")],
+    [("ec-p384", "ec-p384"), ("rsa", "ec-p384"), ("ec-p384", "rsa")],
 )
 def test_ecdsa_and_mixed_chains_handshake_and_honour_the_crl(
     tmp_path: Path, ca_type: KeyType, leaf_type: KeyType
 ) -> None:
-    """ECDSA P-256 chains, and RSA/EC mixes either way, complete mTLS and reject a revoked client."""
-    leaf_kwargs: dict[str, Any] = {"key_type": "ec-p256"} if leaf_type == "ec-p256" else {"key_size": 2048}
-    ca_kwargs: dict[str, Any] = {"key_type": "ec-p256"} if ca_type == "ec-p256" else {"key_size": 2048}
+    """ECDSA P-384 chains, and RSA/EC mixes either way, complete mTLS and reject a revoked client."""
+    leaf_kwargs: dict[str, Any] = {"key_type": "ec-p384"} if leaf_type == "ec-p384" else {"key_size": 2048}
+    ca_kwargs: dict[str, Any] = {"key_type": "ec-p384"} if ca_type == "ec-p384" else {"key_size": 2048}
     ca_cert, ca_key = generate_ca_certificate("Mixed CA", **ca_kwargs)
     server_pem, server_key_pem = generate_server_certificate(
         ca_cert, ca_key, "localhost", ["localhost", "127.0.0.1"], **leaf_kwargs

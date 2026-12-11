@@ -22,7 +22,7 @@ from tiny_pki import _fsutil, generate_ca_certificate
 from tiny_pki.cli.main import main
 from tiny_pki.store import CertificateStore
 
-_CA = generate_ca_certificate("Export CA", key_type="ec-p256")
+_CA = generate_ca_certificate("Export CA", key_type="ec-p384")
 
 
 def _run(store: Path, *words: str, capsys: CaptureFixture[str], expect_ok: bool = True) -> tuple[str, str]:
@@ -37,7 +37,7 @@ def _run(store: Path, *words: str, capsys: CaptureFixture[str], expect_ok: bool 
 
 
 def _csr() -> bytes:
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     return (
         x509.CertificateSigningRequestBuilder()
         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "laptop")]))
@@ -55,8 +55,8 @@ def store(tmp_path: Path) -> CertificateStore:
     store = CertificateStore(tmp_path / "store")
     store.write_ca(*_CA)
     store.publish_crl()
-    store.issue_server("localhost", ["localhost", "127.0.0.1"], key_type="ec-p256")
-    store.issue_client("alice", key_type="ec-p256")
+    store.issue_server("localhost", ["localhost", "127.0.0.1"], key_type="ec-p384")
+    store.issue_client("alice", key_type="ec-p384")
     store.sign_client_csr("laptop", _csr())
     return store
 
@@ -287,11 +287,11 @@ def test_ca_out_from_an_intermediate_store_includes_the_chain(
     tmp_path: Path, out: Path, capsys: CaptureFixture[str]
 ) -> None:
     root = CertificateStore(tmp_path / "root")
-    root.write_ca(*generate_ca_certificate("Root", key_type="ec-p256", path_length=1))
+    root.write_ca(*generate_ca_certificate("Root", key_type="ec-p384", path_length=1))
     root.publish_crl()
     issuing = CertificateStore(tmp_path / "issuing")
-    issuing.init_intermediate(root, "Issuing", key_type="ec-p256")
-    issuing.issue_client("alice", key_type="ec-p256")
+    issuing.init_intermediate(root, "Issuing", key_type="ec-p384")
+    issuing.issue_client("alice", key_type="ec-p384")
     cert, key, ca = _split(issuing, out, "alice", capsys)
     assert_that(ca.read_bytes(), equal_to((issuing.public_dir / "ca-chain.pem").read_bytes()))
     assert_that(len(x509.load_pem_x509_certificates(ca.read_bytes())), is_(2))

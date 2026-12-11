@@ -22,7 +22,7 @@ The library needs only `cryptography` (`pip install tiny-pki`); none of the modu
 Key types (`KEY_TYPES`):
 
 - `key_type="rsa"` (the default, `DEFAULT_KEY_TYPE`): `key_size` is one of `ALLOWED_KEY_SIZES` (`2048`, `3072`, `4096`); omitted, it is `DEFAULT_CA_KEY_SIZE` (4096) for the CA and `DEFAULT_LEAF_KEY_SIZE` (3072) for leaves.
-- `key_type="ec-p384"` or `"ec-p256"`: ECDSA on NIST P-384 or P-256. Leave `key_size` out; passing one raises `TinyPkiError`. ECDSA leaves carry `digitalSignature` without `keyEncipherment` in Key Usage (RFC 8813); RSA leaves keep both.
+- `key_type="ec-p384"` or `"ec-p256"` (deprecated): ECDSA on NIST P-384 or P-256. Leave `key_size` out; passing one raises `TinyPkiError`. ECDSA leaves carry `digitalSignature` without `keyEncipherment` in Key Usage (RFC 8813); RSA leaves keep both.
 - The CA and its leaves may use different key types (an RSA CA can sign EC leaves and the other way round). Certificates, CRLs and OCSP responses are signed with SHA-256, or SHA-384 when the signing key is P-384.
 - Every function that takes `ca_key_pem` refuses a key that does not match `ca_cert_pem`. See [security.md](security.md#key-types-sizes-and-validity) for choosing between them.
 
@@ -173,7 +173,7 @@ Expiry and validity checks for alerting (`tiny_pki.check`, re-exported from `tin
 
 - The **cutoff** is `now + within`, `by`, or the earlier of the two. With neither, it is `now + default_warning_window(kind, lifetime)`, where `lifetime` is the certificate's own `notAfter - notBefore`.
 - `Status` is a `StrEnum`, declared from least to most severe: `ok`, `expiring` (valid now, gone by the cutoff), `not_yet_valid`, `expired`, `revoked`, `untrusted`. `Status.severity` gives the position.
-- `CertificateStatus` fields: `kind` (`ca` / `client` / `server` / `crl` / `unknown`, from `BasicConstraints` and the EKU), `subject`, `issuer`, `serial_number` (the CRL number for CRLs), `not_before`, `not_after`, `cutoff`, `days_remaining` (whole days until `not_after`, negative once expired), `status`, and `reasons` (human-readable explanations, including informational notes such as "CA expires first").
+- `CertificateStatus` fields: `kind` (`ca` / `client` / `server` / `crl` / `unknown`, from `BasicConstraints` and the EKU), `subject`, `issuer`, `serial_number` (the CRL number for CRLs), `not_before`, `not_after`, `cutoff`, `days_remaining` (whole days until `not_after`, negative once expired), `status`, `reasons` (human-readable explanations, including informational notes such as "CA expires first"), and `warnings` (findings that do not change `status`: today, that the certificate's key is on deprecated P-256).
 - With `ca_cert_pem`, a certificate not signed by that CA is `untrusted`, and a CA that expires first becomes the effective `not_after`. With `crl_pem` (which requires `ca_cert_pem`), a listed serial is `revoked`, and a CRL past its `nextUpdate` makes the result `untrusted` ("revocation status unknown"). A CRL not signed by the given CA raises `TinyPkiError` from `check_certificate` and is `untrusted` from `check_crl`.
 - `now` and `by` must be timezone-aware; `within` must not be negative.
 - The `tiny-pki check` CLI wraps these for the store or for files; see [monitoring.md](monitoring.md) for its exit codes, JSON output, and scheduling recipes.
@@ -214,6 +214,8 @@ Expiry and validity checks for alerting (`tiny_pki.check`, re-exported from `tin
 Other `ValueError`s still come from `cryptography` itself, for example PEM or DER input that cannot be parsed at all or a wrong password when loading a PKCS#12 bundle; `tiny_pki.store` also raises plain `ValueError`, `KeyError`, and `FileNotFoundError` for store operations.
 
 `TinyPkiWarning` (a `UserWarning`) flags certificates that were issued but that some relying parties may reject. It is emitted only once issuance has succeeded: a call that raises `TinyPkiError` emits no warnings.
+
+`TinyPkiDeprecationWarning` (a subclass of `TinyPkiWarning`) says a P-256 key is in use: the issuing functions emit it for a P-256 CA, certificate or CSR, and `tiny_pki.tls` for a P-256 certificate. Nothing is refused. It is not a Python `DeprecationWarning`, which is hidden by default; to refuse P-256 in your own code, use `warnings.simplefilter("error", TinyPkiDeprecationWarning)` before issuing.
 
 ## Optional: `tiny_pki.secrets`
 

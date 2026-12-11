@@ -33,9 +33,9 @@ from tiny_pki.names import normalize_uri_san
 from tiny_pki.store import CertificateStore
 
 _SPIFFE = "spiffe://example.home/device/sensor-1"
-_CA = generate_ca_certificate("URI CA", key_type="ec-p256")
+_CA = generate_ca_certificate("URI CA", key_type="ec-p384")
 _CONSTRAINED = generate_ca_certificate(
-    "Constrained CA", key_type="ec-p256", permitted_subtrees=["home", "uri:example.home", "uri:.svc.home"]
+    "Constrained CA", key_type="ec-p384", permitted_subtrees=["home", "uri:example.home", "uri:.svc.home"]
 )
 
 
@@ -51,7 +51,7 @@ def _run(store: Path, *words: str, capsys: CaptureFixture[str], expect_ok: bool 
 
 
 def _csr(*, uri: str | None = None) -> bytes:
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     builder = x509.CertificateSigningRequestBuilder().subject_name(
         x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "device")])
     )
@@ -169,7 +169,7 @@ def test_uri_subtrees_become_uri_name_constraints() -> None:
 @pytest.mark.parametrize("entry", ["uri:", "uri:https://example.home", "uri:*.home", "uri:example.home/x", "uri:a..b"])
 def test_invalid_uri_subtrees_are_rejected(entry: str) -> None:
     assert_that(
-        calling(generate_ca_certificate).with_args(key_type="ec-p256", permitted_subtrees=[entry]),
+        calling(generate_ca_certificate).with_args(key_type="ec-p384", permitted_subtrees=[entry]),
         raises(TinyPkiError),
     )
 
@@ -193,7 +193,7 @@ def test_constrained_ca_refuses_uris_outside_its_subtrees(uri: str) -> None:
 
 
 def test_a_ca_without_a_uri_subtree_refuses_uri_sans() -> None:
-    dns_only = generate_ca_certificate("DNS CA", key_type="ec-p256", permitted_subtrees=["home"])
+    dns_only = generate_ca_certificate("DNS CA", key_type="ec-p384", permitted_subtrees=["home"])
     assert_that(
         calling(generate_client_certificate).with_args(*dns_only, "device", uri_san=_SPIFFE),
         raises(TinyPkiError, "URI"),
@@ -202,16 +202,16 @@ def test_a_ca_without_a_uri_subtree_refuses_uri_sans() -> None:
 
 def test_intermediate_narrows_uri_subtrees_within_the_issuer() -> None:
     root = generate_ca_certificate(
-        "Root", key_type="ec-p256", path_length=1, permitted_subtrees=["home", "uri:.svc.home"]
+        "Root", key_type="ec-p384", path_length=1, permitted_subtrees=["home", "uri:.svc.home"]
     )
     narrowed = generate_intermediate_ca_certificate(
-        *root, "Issuing", key_type="ec-p256", permitted_subtrees=["uri:mqtt.svc.home"]
+        *root, "Issuing", key_type="ec-p384", permitted_subtrees=["uri:mqtt.svc.home"]
     )
     cert_pem, _ = generate_client_certificate(*narrowed, "device", uri_san="spiffe://mqtt.svc.home/device/a")
     assert_that(get_certificate_uris(cert_pem), equal_to(["spiffe://mqtt.svc.home/device/a"]))
     assert_that(
         calling(generate_intermediate_ca_certificate).with_args(
-            *root, "Wider", key_type="ec-p256", permitted_subtrees=["uri:example.home"]
+            *root, "Wider", key_type="ec-p384", permitted_subtrees=["uri:example.home"]
         ),
         raises(TinyPkiError),
     )
@@ -219,7 +219,7 @@ def test_intermediate_narrows_uri_subtrees_within_the_issuer() -> None:
 
 def _forged_leaf(ca: tuple[bytes, bytes], uri: str) -> bytes:
     ca_cert = x509.load_pem_x509_certificate(ca[0])
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     now = datetime.now(UTC)
     return (
         x509.CertificateBuilder()
@@ -298,8 +298,8 @@ def test_store_sign_client_csr_records_the_uri(tmp_path: Path) -> None:
 
 def test_cli_issues_lists_and_inspects_the_uri(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
-    _run(root, "init", "--key-type", "ec-p256", "--permit", "home", "--permit-uri", "example.home", capsys=capsys)
-    _run(root, "create", "client", "sensor-1", "--key-type", "ec-p256", "--uri-san", _SPIFFE, capsys=capsys)
+    _run(root, "init", "--key-type", "ec-p384", "--permit", "home", "--permit-uri", "example.home", capsys=capsys)
+    _run(root, "create", "client", "sensor-1", "--key-type", "ec-p384", "--uri-san", _SPIFFE, capsys=capsys)
     out, _ = _run(root, "list", "clients", capsys=capsys)
     assert_that(out, contains_string(f"uri={_SPIFFE}"))
     out, _ = _run(root, "list", "clients", "--json", capsys=capsys)
@@ -314,7 +314,7 @@ def test_cli_issues_lists_and_inspects_the_uri(tmp_path: Path, capsys: CaptureFi
 
 def test_cli_signs_a_csr_with_a_uri(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
-    _run(root, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(root, "init", "--key-type", "ec-p384", capsys=capsys)
     csr_path = tmp_path / "device.csr"
     csr_path.write_bytes(_csr())
     _run(root, "sign", "client", "sensor-1", "--csr", str(csr_path), "--uri-san", _SPIFFE, capsys=capsys)
@@ -335,6 +335,6 @@ def test_cli_rejects_misplaced_uri_flags(
     tmp_path: Path, capsys: CaptureFixture[str], words: tuple[str, ...], message: str
 ) -> None:
     root = tmp_path / "store"
-    _run(root, "init", "--key-type", "ec-p256", capsys=capsys)
+    _run(root, "init", "--key-type", "ec-p384", capsys=capsys)
     _, err = _run(root, *words, capsys=capsys, expect_ok=False)
     assert_that(err, contains_string(message))

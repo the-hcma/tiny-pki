@@ -167,6 +167,7 @@ _JSON_FIELDS = (
     "serial_number",
     "status",
     "subject",
+    "warnings",
 )
 
 

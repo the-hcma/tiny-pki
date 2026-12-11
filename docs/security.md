@@ -43,7 +43,18 @@ The PKCS#12 password protects the key in transit. Use a long, random one: the bu
 
 The CA defaults to RSA 4096 and leaves to RSA 3072 (128-bit strength); 2048 is accepted but NIST only considers it acceptable through 2030.
 
-`key_type="ec-p384"` / `--key-type ec-p384` (or `ec-p256`) issues ECDSA keys instead; prefer P-384 for new ones. They are at least as strong as RSA 3072, much faster to generate, and make smaller certificates and handshakes. The trade-off is how each fails: every ECDSA signature needs a fresh secret nonce, and a device whose random number generator repeats or leaks it gives away its private key. OpenSSL derives the nonce from the key as well as randomness, so the CA host is safe; the risk is old or embedded clients, whose keys sign every TLS handshake. Keep those clients on RSA (key types can be mixed under one CA). Neither key type survives a large quantum computer; NIST's draft transition plan (IR 8547) disallows both after 2035.
+`key_type="ec-p384"` / `--key-type ec-p384` issues ECDSA keys instead. They are at least as strong as RSA 3072, much faster to generate, and make smaller certificates and handshakes. The trade-off is how each fails: every ECDSA signature needs a fresh secret nonce, and a device whose random number generator repeats or leaks it gives away its private key. OpenSSL derives the nonce from the key as well as randomness, so the CA host is safe; the risk is old or embedded clients, whose keys sign every TLS handshake. Keep those clients on RSA (key types can be mixed under one CA). Neither key type survives a large quantum computer; NIST's draft transition plan (IR 8547) disallows both after 2035.
+
+### P-256 is deprecated
+
+`ec-p256` keys are deprecated in favor of `ec-p384` or RSA of 3072 bits or more. Existing ones keep working: a store that holds them can still be listed, checked, revoked and have its CRL published, so you can find them and replace them.
+
+- `check` reports a warning for every certificate on P-256, including the CA, and `check --strict` turns that into exit 1. `list`, `show` and `inspect` mark them.
+- The CLI refuses to make a new one: `init` and `create` with `--key-type ec-p256`, and `sign` for a CSR with a P-256 key, need `--allow-deprecated-key-type` or `TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE=1`, and warn when allowed.
+- A P-256 CA may still issue certificates, with a warning each time. Replace it when you can: a new CA means re-issuing everything under it.
+- The Python API does not refuse. It emits `TinyPkiDeprecationWarning`, so a library caller that wants to refuse can turn that warning into an error.
+
+A later major release will remove `ec-p256` as a key type and refuse P-256 CSRs.
 
 Leaves default to 90 days (server) and 397 days (client), capped at 200 and 825 days unless you pass `allow_long_validity=True` / `--allow-long-validity`. Keep validity as short as your re-issue workflow tolerates — revocation relies on the CRL being deployed, expiry does not.
 

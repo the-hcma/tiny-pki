@@ -37,9 +37,9 @@ from tiny_pki import (
     is_certificate_self_signed,
 )
 
-_CA = generate_ca_certificate("Inspect DER CA", key_type="ec-p256")
-_SERVER = generate_server_certificate(*_CA, "localhost", ["localhost", "127.0.0.1"], key_type="ec-p256")
-_CLIENT = generate_client_certificate(*_CA, "alice", key_type="ec-p256")
+_CA = generate_ca_certificate("Inspect DER CA", key_type="ec-p384")
+_SERVER = generate_server_certificate(*_CA, "localhost", ["localhost", "127.0.0.1"], key_type="ec-p384")
+_CLIENT = generate_client_certificate(*_CA, "alice", key_type="ec-p384")
 
 
 def _der(pem: bytes) -> bytes:
@@ -47,7 +47,7 @@ def _der(pem: bytes) -> bytes:
 
 
 def _with_sans(names: list[x509.GeneralName] | None) -> bytes:
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     now = datetime.now(UTC)
     builder = (
         x509.CertificateBuilder()
