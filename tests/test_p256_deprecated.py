@@ -123,6 +123,17 @@ def test_a_p256_root_above_a_p384_intermediate_is_reported(tmp_path: Path, capsy
     assert_that(err.count(_NOTICE), equal_to(1))
 
 
+def test_a_damaged_chain_does_not_stop_the_listing(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+    root = tmp_path / "root"
+    sub = tmp_path / "sub"
+    _ok(root, capsys, "init", "--key-type", "ec-p384", "--path-length", "1")
+    _ok(sub, capsys, "init", "--intermediate-of", str(root), "--key-type", "ec-p384")
+    (sub / "ca" / "chain.pem").write_bytes(b"-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----\n")
+    out = _ok(sub, capsys, "list")[0]
+    assert_that(out, contains_string("clients 0"))
+    assert_that(out, contains_string("issuers were not checked for P-256"))
+
+
 def test_an_existing_p256_store_is_marked_and_stays_manageable(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
     _ok(root, capsys, "init", "--key-type", "ec-p384")

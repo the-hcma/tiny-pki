@@ -1645,7 +1645,11 @@ def _chain_p256_notices(store: CertificateStore, ca_label: str) -> list[str]:
     """Findings for the store's CA and, for an intermediate, every certificate above it."""
     ca_cert = load_certificate(store.read_ca_certificate())  # first: it migrates a legacy layout
     notices = [p256_notice(ca_label)] if uses_p256(ca_cert) else []
-    for issuer in x509.load_pem_x509_certificates(store.read_ca_chain())[1:]:
+    try:
+        issuers = x509.load_pem_x509_certificates(store.read_ca_chain())[1:]
+    except (OSError, ValueError):  # an optional finding must not stop a listing
+        return [*notices, f"could not read {store.ca_chain_path}, so the issuers were not checked for P-256"]
+    for issuer in issuers:
         notices.extend(_issuer_p256_notices(issuer))
     return notices
 
