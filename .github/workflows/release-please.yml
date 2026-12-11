@@ -121,8 +121,21 @@ jobs:
         run: |
           python3 -m pip install --user pipx
           export PATH="$HOME/.local/bin:$PATH"
-          pipx install "tiny-pki[cli]==${VERSION}"
+          # PyPI's simple index can lag its JSON API by a minute or more, so a
+          # release the wait step saw may not be installable yet: retry.
+          for i in $(seq 1 10); do
+            if pipx install --force "tiny-pki[cli]==${VERSION}"; then
+              break
+            fi
+            if [[ "$i" -eq 10 ]]; then
+              echo "pipx could not install tiny-pki==${VERSION} after ${i} attempts." >&2
+              exit 1
+            fi
+            echo "Attempt $i: tiny-pki==${VERSION} not installable yet; retrying in 15s..."
+            sleep 15
+          done
           output=$(tiny-pki --version)
           echo "$output"
-          echo "$output" | grep -qE "^tiny-pki ${VERSION//./\\.} \([0-9a-f]+\)$"
-          tiny-pki --help | grep -q "usage:"
+          grep -qE "^tiny-pki ${VERSION//./\\.} \([0-9a-f]+\)$" <<<"$output"
+          help_text=$(tiny-pki --help)
+          grep -q "usage:" <<<"$help_text"
