@@ -106,6 +106,23 @@ def test_a_legacy_layout_p256_ca_is_warned_about_on_the_first_issuance(
     assert_that(err, contains_string("the issuing CA uses a P-256 key"))
 
 
+def test_a_p256_root_above_a_p384_intermediate_is_reported(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
+    root = tmp_path / "root"
+    sub = tmp_path / "sub"
+    _ok(root, capsys, "init", "--cn", "Old Root", "--key-type", "ec-p256", "--path-length", "1", _ALLOW)
+    _ok(sub, capsys, "init", "--intermediate-of", str(root), "--key-type", "ec-p384")
+    notice = "the issuer Old Root uses a P-256 key"
+    assert_that(_ok(sub, capsys, "list")[0], contains_string(notice))
+    assert_that(_ok(sub, capsys, "list", "ca")[0], contains_string(notice))
+    for words in (("list", "--json"), ("list", "ca", "--json")):
+        listed = json.loads(_ok(sub, capsys, *words)[0])["warnings"]
+        assert_that(listed, has_length(1))
+        assert_that(listed[0], contains_string(notice))
+    err = _ok(sub, capsys, "create", "client", "alice", "--key-type", "ec-p384")[1]
+    assert_that(err, contains_string(notice))
+    assert_that(err.count(_NOTICE), equal_to(1))
+
+
 def test_an_existing_p256_store_is_marked_and_stays_manageable(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
     _ok(root, capsys, "init", "--key-type", "ec-p384")

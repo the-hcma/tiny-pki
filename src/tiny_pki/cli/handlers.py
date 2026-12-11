@@ -706,6 +706,7 @@ def _list_ca(store: CertificateStore, *, theme: Theme, as_json: bool) -> None:
                     "crl_url": store.crl_url,
                     "publish_hook": store.publish_hook,
                     **_key_fields(ca_cert, "the CA"),
+                    "warnings": _chain_p256_notices(store, "the CA"),
                 },
                 sort_keys=True,
             )
@@ -716,6 +717,9 @@ def _list_ca(store: CertificateStore, *, theme: Theme, as_json: bool) -> None:
     if chain:
         names = " -> ".join(get_certificate_subject(cert.public_bytes(serialization.Encoding.PEM)) for cert in chain)
         print(theme.dim(f"chain {store.ca_chain_path} (intermediate CA; issued by {names})"))
+        for issuer in chain:
+            for notice in _issuer_p256_notices(issuer):
+                print(theme.warn(f"warning: {notice}"))
     print(theme.dim(f"crl  {store.crl_path} (valid {store.crl_validity_days} days per publish)"))
     print(theme.dim(f"index {store.index_path}"))
     published = "ca.crt + ca-chain.pem + crl.pem (own and issuer CRLs)" if chain else "ca.crt + crl.pem"
@@ -1637,12 +1641,27 @@ def _certificate_key(cert_pem: bytes) -> tuple[str, int | None]:
         return "unsupported", None
 
 
+def _chain_p256_notices(store: CertificateStore, ca_label: str) -> list[str]:
+    """Findings for the store's CA and, for an intermediate, every certificate above it."""
+    ca_cert = load_certificate(store.read_ca_certificate())  # first: it migrates a legacy layout
+    notices = [p256_notice(ca_label)] if uses_p256(ca_cert) else []
+    for issuer in x509.load_pem_x509_certificates(store.read_ca_chain())[1:]:
+        notices.extend(_issuer_p256_notices(issuer))
+    return notices
+
+
 def _entry_key_fields(store: CertificateStore, entry: IssuedCertificate) -> _KeyFields:
     """Key facts for one listed entry; listing keeps working when its certificate cannot be read."""
     try:
         return _key_fields(store.read_certificate_pem(entry), entry.common_name)
     except (OSError, ValueError):
         return {"key_type": "unknown", "key_size": None, "warnings": []}
+
+
+def _issuer_p256_notices(issuer: x509.Certificate) -> list[str]:
+    if not uses_p256(issuer):
+        return []
+    return [p256_notice(f"the issuer {get_certificate_subject(issuer.public_bytes(serialization.Encoding.PEM))}")]
 
 
 def _key_fields(cert_pem: bytes, subject: str) -> _KeyFields:
@@ -1666,20 +1685,20 @@ def _require_p256_opt_in(flags: dict[str, str], what: str, subject: str, theme: 
 
 
 def _store_p256_notices(store: CertificateStore, entries: list[IssuedCertificate]) -> list[str]:
-    notices = list(_key_fields(store.read_ca_certificate(), "the CA")["warnings"]) if store.has_ca() else []
+    notices = _chain_p256_notices(store, "the CA") if store.has_ca() else []
     for entry in entries:
         notices.extend(_entry_key_fields(store, entry)["warnings"])
     return notices
 
 
 def _warn_p256_ca(store: CertificateStore, theme: Theme) -> None:
-    """Say so before a P-256 CA signs anything; problems reading it are the command's to report."""
+    """Say so before signing under a P-256 CA or root; problems reading them are the command's to report."""
     try:
-        on_p256 = uses_p256(load_certificate(store.read_ca_certificate()))
+        notices = _chain_p256_notices(store, "the issuing CA")
     except (OSError, ValueError):
         return
-    if on_p256:
-        print(theme.warn(f"warning: {p256_notice('the issuing CA')}"), file=sys.stderr)
+    for notice in notices:
+        print(theme.warn(f"warning: {notice}"), file=sys.stderr)
 
 
 def _parse_days(raw: str, *, default: int) -> int:
