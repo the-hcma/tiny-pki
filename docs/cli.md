@@ -56,8 +56,7 @@ By default the CA signs leaves only. `--path-length 1` creates a root that may a
 | `--path-length 0\|1` | `1` lets the CA sign intermediate CAs; `0` (the default) limits it to leaves. It cannot be changed later. Refused with `--intermediate-of`. |
 | `--intermediate-of DIR` | Create an intermediate CA signed by the CA in the store at `DIR`, which must have been created with `--path-length 1`. |
 | `--issuer-key-secret-file PATH` | With `--intermediate-of`: read the issuer's CA-key secret from the first line of this file when its key is encrypted (otherwise it is prompted for). |
-| `--key-type rsa\|ec-p256\|ec-p384` | Key algorithm (default `rsa`). `ec-p256` is deprecated and needs `--allow-deprecated-key-type`. See [security.md](security.md#key-types-sizes-and-validity). |
-| `--allow-deprecated-key-type` | Allow `--key-type ec-p256`. Without it, or `TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE=1` in the environment, it is refused. See [security.md](security.md#p-256-is-deprecated). |
+| `--key-type rsa\|ec-p384` | Key algorithm (default `rsa`). `ec-p256` is no longer accepted. See [security.md](security.md#key-types-sizes-and-validity). |
 | `--key-size 2048\|3072\|4096` | RSA key size (default 4096). Refused with an EC `--key-type`. |
 | `--permit NAME` | Add a Name Constraint: a DNS suffix (`home` covers `home` and every name under it) or an IP network (`192.168.0.0/16`). Repeat it for each; constrain both DNS and IP (see [security.md](security.md#limit-what-the-ca-can-vouch-for)). Constraints cannot be changed later. For an intermediate, each must lie within the issuer's. |
 | `--permit-uri HOST` | Add a URI Name Constraint, so the CA may issue client certificates with a `--uri-san`. `example.home` permits URIs whose host is exactly `example.home`; `.example.home` permits any host under it. Repeat it for each. Once a CA has any `--permit`, a URI SAN needs a matching `--permit-uri`. |
@@ -85,8 +84,7 @@ Issues a client certificate (`CLIENT_AUTH`, identified by its CN) or a server ce
 | `--days N` | Validity in days (default 397 for clients, 90 for servers; capped at 825 and 200). |
 | `--key-secret-file PATH` | Read the CA-key secret from the first line of a file when the CA key is encrypted. |
 | `--allow-long-validity` | Allow a validity beyond the cap. Apple platforms reject server certificates over 825 days, and tiny-pki warns. |
-| `--key-type rsa\|ec-p256\|ec-p384` | Key algorithm (default `rsa`). It may differ from the CA's. `ec-p256` is deprecated and needs `--allow-deprecated-key-type`. |
-| `--allow-deprecated-key-type` | Allow `--key-type ec-p256`. Without it, or `TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE=1` in the environment, it is refused. See [security.md](security.md#p-256-is-deprecated). |
+| `--key-type rsa\|ec-p384` | Key algorithm (default `rsa`). It may differ from the CA's. `ec-p256` is no longer accepted. |
 | `--key-size 2048\|3072\|4096` | RSA key size (default 3072). Refused with an EC `--key-type`. |
 | `--org NAME` | Organization (O); defaults to the CA's. |
 | `--allow-dn-special-chars` | Allow `,` `+` `=` `"` `<` `>` `;` or a leading `#` in the name. They are refused by default because `bob,CN=alice` would end in `,CN=alice` in the DN string nginx and Mosquitto match. |
@@ -111,7 +109,7 @@ tiny-pki --store ./stores/ca create server api.home --san api.home --san 192.168
 tiny-pki --store DIR sign client|server|intermediate NAME --csr PATH [options]
 ```
 
-Issues a certificate for a certificate signing request (CSR) generated where the key lives, so the private key never reaches the CA host: a laptop keychain, a TPM, or a YubiKey for `client`, or the server itself (nginx, Mosquitto, an internal service) for `server`. The store records the certificate with no key file. Only the CSR's public key is used. The CN is always `NAME`, and every extension comes from the same profile `create client` or `create server` uses; a different CN or any extensions the CSR requests are ignored with a warning. The CSR (PEM, including Windows `certreq`'s `NEW CERTIFICATE REQUEST` header, or DER) must have a valid signature using SHA-256 or stronger, and an RSA 2048/3072/4096 key with public exponent 65537 or an ECDSA P-384 or P-256 key. A P-256 key is deprecated and also needs `--allow-deprecated-key-type`. Re-signing a name that has a live certificate revokes the old one, as for `create`. See [enrolling a device from a CSR](#enrolling-a-device-from-a-csr).
+Issues a certificate for a certificate signing request (CSR) generated where the key lives, so the private key never reaches the CA host: a laptop keychain, a TPM, or a YubiKey for `client`, or the server itself (nginx, Mosquitto, an internal service) for `server`. The store records the certificate with no key file. Only the CSR's public key is used. The CN is always `NAME`, and every extension comes from the same profile `create client` or `create server` uses; a different CN or any extensions the CSR requests are ignored with a warning. The CSR (PEM, including Windows `certreq`'s `NEW CERTIFICATE REQUEST` header, or DER) must have a valid signature using SHA-256 or stronger, and an RSA 2048/3072/4096 key with public exponent 65537 or an ECDSA P-384 key. A P-256 key is refused: use `ec-p384` or RSA of 3072 bits or more. Re-signing a name that has a live certificate revokes the old one, as for `create`. See [enrolling a device from a CSR](#enrolling-a-device-from-a-csr).
 
 `sign intermediate` issues an intermediate CA certificate for a CA whose key lives elsewhere, such as OpenBao (`pki/intermediate/generate/internal`), from a store created with `--path-length 1`. It has the same profile as `init --intermediate-of`: `BasicConstraints` CA with path length 0, `keyCertSign` and `cRLSign`, the store's name constraints (narrowed by `--permit`), and a lifetime within the store CA's (default 1825 days). The CSR's own `BasicConstraints` and other extensions are ignored with a warning. Give the intermediate this store's `public/ca.crt` (its chain) and keep its CRL reachable, since relying parties that check revocation check it too. A renewed intermediate does not revoke the previous one, whose leaves still chain to it; revoke that by serial once they are replaced.
 
@@ -120,7 +118,6 @@ A server certificate's SANs come from `--san` and the CN, exactly as for `create
 | Flag | Meaning |
 | --- | --- |
 | `--csr PATH` | The certificate signing request (required). |
-| `--allow-deprecated-key-type` | Allow signing a CSR with a P-256 key. Without it, or `TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE=1` in the environment, it is refused. See [security.md](security.md#p-256-is-deprecated). |
 | `--days N` | Validity in days (default 397 for clients, 90 for servers, 1825 for intermediates; leaves are capped at 825 and 200). |
 | `--allow-long-validity` | Leaves only: allow a validity beyond the cap, as for `create`. |
 | `--org NAME` | Organization (O); defaults to the CA's. |
@@ -383,7 +380,7 @@ Flags expired, expiring, not-yet-valid, revoked and untrusted certificates and C
 tiny-pki completion bash|zsh|fish [--install] [--force] [--json]
 ```
 
-Prints a shell completion script. It completes commands, each command's flags, and flag values such as `--key-type rsa|ec-p256|ec-p384`; the REPL completes the same way and also offers store names.
+Prints a shell completion script. It completes commands, each command's flags, and flag values such as `--key-type rsa|ec-p384`; the REPL completes the same way and also offers store names.
 
 | Flag | Meaning |
 | --- | --- |

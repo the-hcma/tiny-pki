@@ -137,7 +137,7 @@ def require_signable_public_key(csr: x509.CertificateSigningRequest) -> PublicKe
         raise TinyPkiError(f"Expected a CSR tiny-pki can sign, but {'; '.join(problems)}")
     key = csr.public_key()
     if not isinstance(key, (rsa.RSAPublicKey, ec.EllipticCurvePublicKey)):
-        raise TinyPkiError(f"Expected an RSA or ECDSA P-256/P-384 public key in the CSR, got {type(key).__name__}")
+        raise TinyPkiError(f"Expected an RSA or ECDSA P-384 public key in the CSR, got {type(key).__name__}")
     return key
 
 
@@ -172,7 +172,12 @@ def _public_key_problem(csr: x509.CertificateSigningRequest) -> str | None:
             return f"its RSA public exponent is {exponent}; expected {_RSA_PUBLIC_EXPONENT}"
         return None
     if isinstance(key, ec.EllipticCurvePublicKey):
+        if ec_key_type(key.curve) == "ec-p256":
+            return (
+                "its EC key is on P-256 (secp256r1), which tiny-pki no longer signs; "
+                "use ec-p384 or RSA (3072 bits or more)"
+            )
         if not ec_key_type(key.curve):
-            return f"its EC key is on {key.curve.name}; expected P-384 (secp384r1) or P-256 (secp256r1)"
+            return f"its EC key is on {key.curve.name}; expected P-384 (secp384r1)"
         return None
-    return f"its {type(key).__name__} key is not supported; expected RSA or ECDSA P-256/P-384"
+    return f"its {type(key).__name__} key is not supported; expected RSA or ECDSA P-384"

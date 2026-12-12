@@ -22,7 +22,7 @@ The library needs only `cryptography` (`pip install tiny-pki`); none of the modu
 Key types (`KEY_TYPES`):
 
 - `key_type="rsa"` (the default, `DEFAULT_KEY_TYPE`): `key_size` is one of `ALLOWED_KEY_SIZES` (`2048`, `3072`, `4096`); omitted, it is `DEFAULT_CA_KEY_SIZE` (4096) for the CA and `DEFAULT_LEAF_KEY_SIZE` (3072) for leaves.
-- `key_type="ec-p384"` or `"ec-p256"` (deprecated): ECDSA on NIST P-384 or P-256. Leave `key_size` out; passing one raises `TinyPkiError`. ECDSA leaves carry `digitalSignature` without `keyEncipherment` in Key Usage (RFC 8813); RSA leaves keep both.
+- `key_type="ec-p384"`: ECDSA on NIST P-384 (`"ec-p256"` is no longer accepted and raises `TinyPkiError`). Leave `key_size` out; passing one raises `TinyPkiError`. ECDSA leaves carry `digitalSignature` without `keyEncipherment` in Key Usage (RFC 8813); RSA leaves keep both.
 - The CA and its leaves may use different key types (an RSA CA can sign EC leaves and the other way round). Certificates, CRLs and OCSP responses are signed with SHA-256, or SHA-384 when the signing key is P-384.
 - Every function that takes `ca_key_pem` refuses a key that does not match `ca_cert_pem`. See [security.md](security.md#key-types-sizes-and-validity) for choosing between them.
 
@@ -87,14 +87,14 @@ A root created with `path_length=1` can sign intermediate CAs, which sign leaves
 - Only the CSR's public key is used. `common_name`, the organization, the validity window, and every extension come from the CA side exactly as in `generate_client_certificate` / `generate_server_certificate`, so the result is indistinguishable apart from key origin, and the same name, Name Constraints, and lifetime checks apply.
 - A different CN in the CSR's subject and any extensions it requests (`BasicConstraints(ca=True)`, other extended key usages, and, for clients, SANs) are ignored, each with a `TinyPkiWarning` emitted after issuance. A CSR therefore cannot obtain a CA certificate, a certificate of the other kind, or choose its own identity.
 - `sign_server_csr` takes its SANs from `san_entries` and the CN (`include_common_name_in_sans`), as `generate_server_certificate` does. The DNS names and IP addresses the CSR requests are added only with `include_csr_sans=True`; otherwise any not already covered are ignored with a `TinyPkiWarning`. Accepted CSR SANs are normalized and must satisfy the CA's Name Constraints. Requested SANs of any other type (URI, email, otherName, ...) are always ignored with a `TinyPkiWarning`, since server certificates carry only DNS and IP SANs.
-- The CSR must carry a valid self-signature using SHA-256, SHA-384, or SHA-512, and an RSA key of an `ALLOWED_KEY_SIZES` size with public exponent 65537 or an ECDSA P-256 or P-384 key; anything else raises `TinyPkiError` listing every problem.
+- The CSR must carry a valid self-signature using SHA-256, SHA-384, or SHA-512, and an RSA key of an `ALLOWED_KEY_SIZES` size with public exponent 65537 or an ECDSA P-384 key; a P-256 key is refused, naming the replacement; anything else raises `TinyPkiError` listing every problem.
 
 `inspect_csr(csr_pem)` summarizes a CSR without signing it and returns a `CsrSummary`:
 
 | Field | Meaning |
 | --- | --- |
 | `subject`, `common_name`, `sans` | what the CSR asks for (RFC 4514 subject string, its CN or `None`, DNS and IP SANs) |
-| `key_type`, `key_size` | `"rsa"` with its size, `"ec-p256"` or `"ec-p384"` with `None`, or a description of an unsupported key |
+| `key_type`, `key_size` | `"rsa"` with its size, `"ec-p384"` (or `"ec-p256"`, for a CSR that cannot be signed) with `None`, or a description of an unsupported key |
 | `signature_hash` | e.g. `"sha256"`, or `None` when unknown |
 | `public_key_fingerprint` | SHA-256 of the DER SubjectPublicKeyInfo, colon-separated upper-case hex: compare it with the device owner out of band |
 | `requested_extensions` | extension class names (or dotted OIDs) the CSR requests, all ignored when signing (except SANs a server signing accepts) |
@@ -195,7 +195,7 @@ Expiry and validity checks for alerting (`tiny_pki.check`, re-exported from `tin
 | `DEFAULT_OCSP_VALIDITY_DAYS` | `7`: OCSP response lifetime for `generate_ocsp_response*` and a store's stapling responses until set |
 | `DEFAULT_ORGANIZATION_NAME` | `"tiny-pki"` |
 | `DEFAULT_SERVER_VALIDITY_DAYS` | `90` |
-| `KEY_TYPES` | `("rsa", "ec-p256", "ec-p384")`; the `KeyType` literal type names the same values |
+| `KEY_TYPES` | `("rsa", "ec-p384")`; the `KeyType` literal type names the same values |
 | `MAX_CA_WARNING_DAYS` | `180` |
 | `MAX_CLIENT_VALIDITY_DAYS` | `825` |
 | `MAX_LEAF_WARNING_DAYS` | `30` |
@@ -215,7 +215,7 @@ Other `ValueError`s still come from `cryptography` itself, for example PEM or DE
 
 `TinyPkiWarning` (a `UserWarning`) flags certificates that were issued but that some relying parties may reject. It is emitted only once issuance has succeeded: a call that raises `TinyPkiError` emits no warnings.
 
-`TinyPkiDeprecationWarning` (a subclass of `TinyPkiWarning`) says a P-256 key is in use: the issuing functions emit it for a P-256 CA, certificate or CSR, and `tiny_pki.tls` for a P-256 certificate. Nothing is refused. It is not a Python `DeprecationWarning`, which is hidden by default; to refuse P-256 in your own code, use `warnings.simplefilter("error", TinyPkiDeprecationWarning)` before issuing.
+`TinyPkiDeprecationWarning` (a subclass of `TinyPkiWarning`) says an existing P-256 key is in use: the issuing functions emit it for a P-256 CA, and `tiny_pki.tls` for a P-256 certificate. Nothing already issued is refused, and a new P-256 key or a P-256 CSR raises `TinyPkiError`. It is not a Python `DeprecationWarning`, which is hidden by default; to refuse an existing P-256 CA or certificate in your own code, use `warnings.simplefilter("error", TinyPkiDeprecationWarning)` before issuing.
 
 ## Optional: `tiny_pki.secrets`
 

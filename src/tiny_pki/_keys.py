@@ -11,13 +11,16 @@ from tiny_pki.errors import TinyPkiError
 
 PrivateKey = rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey
 
-# The supported curves, by key_type name.
-EC_CURVES: dict[str, type[ec.EllipticCurve]] = {"ec-p256": ec.SECP256R1, "ec-p384": ec.SECP384R1}
+# The curves new keys are made on, by key_type name.
+EC_CURVES: dict[str, type[ec.EllipticCurve]] = {"ec-p384": ec.SECP384R1}
+
+# The curves that can still be read, so an old P-256 store can be listed, revoked and have its CRL published.
+_READABLE_EC_CURVES: dict[str, type[ec.EllipticCurve]] = {"ec-p256": ec.SECP256R1, **EC_CURVES}
 
 
 def ec_key_type(curve: ec.EllipticCurve) -> str | None:
-    """The key_type name of a supported curve, else ``None``."""
-    return next((name for name, supported in EC_CURVES.items() if isinstance(curve, supported)), None)
+    """The key_type name of a readable curve (P-256 too, though no new key is made on it), else ``None``."""
+    return next((name for name, readable in _READABLE_EC_CURVES.items() if isinstance(curve, readable)), None)
 
 
 def generate_private_key(params: int | type[ec.EllipticCurve]) -> PrivateKey:

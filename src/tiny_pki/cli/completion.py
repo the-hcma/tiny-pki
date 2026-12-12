@@ -344,7 +344,7 @@ _tiny-pki() {{
 
 
 def _zsh_spec(flag: Flag) -> str:
-    """An ``_arguments`` option spec such as ``'--key-type[key algorithm]:TYPE:(rsa ec-p256)'``."""
+    """An ``_arguments`` option spec such as ``'--key-type[key algorithm]:TYPE:(rsa ec-p384)'``."""
     text = flag.help.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
     prefix = "*" if flag.repeatable else ""
     spec = f"{prefix}{flag.option}[{text}]"

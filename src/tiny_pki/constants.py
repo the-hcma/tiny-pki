@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Literal
 
-KeyType = Literal["rsa", "ec-p256", "ec-p384"]
+KeyType = Literal["rsa", "ec-p384"]
 
 ALLOWED_KEY_SIZES = (2048, 3072, 4096)
 
@@ -30,7 +30,7 @@ DEFAULT_OCSP_VALIDITY_DAYS = 7
 DEFAULT_ORGANIZATION_NAME = "tiny-pki"
 DEFAULT_SERVER_VALIDITY_DAYS = 90
 
-KEY_TYPES: tuple[KeyType, ...] = ("rsa", "ec-p256", "ec-p384")
+KEY_TYPES: tuple[KeyType, ...] = ("rsa", "ec-p384")
 
 MAX_CA_WARNING_DAYS = 180
 MAX_CLIENT_VALIDITY_DAYS = 825

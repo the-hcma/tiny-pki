@@ -93,7 +93,7 @@ def generate_ca_certificate(
     period stays exactly ``validity_days``.
 
     ``key_type`` is ``"rsa"`` (``key_size`` bits, default ``DEFAULT_CA_KEY_SIZE``)
-    or ``"ec-p384"`` / ``"ec-p256"`` (ECDSA; ``key_size`` must be omitted). The CA and its
+    or ``"ec-p384"`` (ECDSA; ``key_size`` must be omitted). The CA and its
     leaves may use different key types.
 
     Returns:
@@ -272,7 +272,7 @@ def sign_client_csr(
     certificate.
 
     The CSR must carry a valid self-signature using SHA-256, SHA-384, or SHA-512,
-    and an RSA key of an ``ALLOWED_KEY_SIZES`` size or an ECDSA P-384 or P-256 key.
+    and an RSA key of an ``ALLOWED_KEY_SIZES`` size or an ECDSA P-384 key.
 
     Returns:
         The certificate in PEM format.
@@ -319,7 +319,6 @@ def sign_client_csr(
     )
     _emit_warnings(pending_warnings)
     warn_if_p256(ca_cert, "the issuing CA")
-    warn_if_p256(csr, "the CSR")
     return cert.public_bytes(serialization.Encoding.PEM)
 
 
@@ -506,7 +505,6 @@ def sign_server_csr(
     )
     _emit_warnings(pending_warnings)
     warn_if_p256(ca_cert, "the issuing CA")
-    warn_if_p256(csr, "the CSR")
     return cert.public_bytes(serialization.Encoding.PEM)
 
 
@@ -618,7 +616,6 @@ def sign_intermediate_csr(
     )
     _emit_warnings(pending_warnings)
     warn_if_p256(issuer_cert, "the issuing CA")
-    warn_if_p256(csr, "the CSR")
     return cert.public_bytes(serialization.Encoding.PEM)
 
 

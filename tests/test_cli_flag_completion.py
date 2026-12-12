@@ -44,8 +44,8 @@ def _bash_complete(tmp_path: Path, *words: str) -> list[str]:
     ("words", "expected"),
     [
         (("create", "client", "alice", "--key-t"), ["--key-type"]),
-        (("create", "client", "alice", "--key-type", ""), ["rsa", "ec-p256", "ec-p384"]),
-        (("--store", "/tmp/s", "init", "--key-type", "e"), ["ec-p256", "ec-p384"]),
+        (("create", "client", "alice", "--key-type", ""), ["rsa", "ec-p384"]),
+        (("--store", "/tmp/s", "init", "--key-type", "e"), ["ec-p384"]),
         (("--color", ""), ["auto", "always", "never"]),
         (("create", ""), ["client", "server"]),
         (("sign", ""), ["client", "intermediate", "server"]),
@@ -71,7 +71,6 @@ def _bash_complete(tmp_path: Path, *words: str) -> list[str]:
             ("init", ""),
             [
                 "--cn",
-                "--allow-deprecated-key-type",
                 "--crl-days",
                 "--days",
                 "--encrypt-key",
@@ -130,7 +129,7 @@ def test_every_flag_is_in_every_shell_script(shell: str) -> None:
         (
             "zsh",
             [
-                "'--key-type[key algorithm (default rsa)]:TYPE:(rsa ec-p256 ec-p384)'",
+                "'--key-type[key algorithm (default rsa)]:TYPE:(rsa ec-p384)'",
                 "'--color[",
                 "list) _arguments",
                 "'--out[output file]:PATH:_files'",
@@ -140,7 +139,7 @@ def test_every_flag_is_in_every_shell_script(shell: str) -> None:
         (
             "fish",
             [
-                "-l key-type -x -a 'rsa ec-p256 ec-p384'",
+                "-l key-type -x -a 'rsa ec-p384'",
                 "complete -c tiny-pki -l color -x -a 'auto always never'",
                 "-l out -r -F",
                 "-l store -x -a '(__fish_complete_directories)'",
@@ -174,7 +173,7 @@ def test_repl_completes_flags_and_values() -> None:
         _repl("create client alice --ke"),
         contains_inanyorder("--keep-previous", "--key-secret-file", "--key-size", "--key-type"),
     )
-    assert_that(_repl("create client alice --key-type "), contains_inanyorder("rsa", "ec-p256", "ec-p384"))
+    assert_that(_repl("create client alice --key-type "), contains_inanyorder("rsa", "ec-p384"))
     assert_that(_repl("init --key-size 3"), equal_to(["3072"]))
     assert_that(_repl("revoke alice --"), contains_inanyorder("--dry-run", "--key-secret-file"))
 
@@ -211,7 +210,7 @@ def test_help_command_lists_usage_and_flags(capsys: CaptureFixture[str]) -> None
     main(["--color", "never", "help", "create"])
     out = capsys.readouterr().out
     assert_that(out, contains_string("usage: create client|server NAME [options]"))
-    assert_that(out, contains_string("--key-type rsa|ec-p256|ec-p384"))
+    assert_that(out, contains_string("--key-type rsa|ec-p384"))
     assert_that(out, contains_string("--keep-previous"))
     main(["--color", "never", "help"])
     assert_that(capsys.readouterr().out, contains_string("help <command>"))
