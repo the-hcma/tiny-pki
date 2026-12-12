@@ -243,6 +243,7 @@ def _cmd_init(args: list[str], *, store: CertificateStore | None, theme: Theme) 
     encrypted_key = "encrypt-key" in flags
     if "key-secret-file" in flags and not encrypted_key:
         raise ValueError("--key-secret-file requires --encrypt-key for init")
+    _parse_key_options(flags)  # before any secret is asked for, so a refused key type is what gets reported
     if issuer is not None:
         _warn_p256_ca(issuer, theme)
     issuer_key_secret = _issuer_key_secret(flags, issuer=issuer, theme=theme) if issuer is not None else None
@@ -435,6 +436,7 @@ def _cmd_create(args: list[str], *, store: CertificateStore | None, theme: Theme
         raise ValueError("--keep-previous / --uri-san are only supported for client certificates")
     if "no-cn-san" in opts["flags"] and not opts["multi"].get("san"):
         raise ValueError("Expected --san with --no-cn-san; without --san the CN is the only SAN")
+    _parse_key_options(opts["flags"])  # before any secret is asked for
     _warn_p256_ca(store, theme)
     key_secret = _key_secret(opts["flags"], store=store, theme=theme)
     default_days = DEFAULT_CLIENT_VALIDITY_DAYS if kind == "client" else DEFAULT_SERVER_VALIDITY_DAYS
@@ -518,6 +520,9 @@ def _cmd_sign(args: list[str], *, store: CertificateStore | None, theme: Theme) 
         csr_pem = csr_path.read_bytes()
     except OSError as exc:
         raise ValueError(f"Expected a readable --csr file, got {csr_path} ({exc.strerror})") from exc
+    problems = inspect_csr(csr_pem).problems  # a CSR that cannot be signed is refused before any secret is asked for
+    if problems:
+        raise ValueError(f"Expected a CSR tiny-pki can sign, but {'; '.join(problems)}")
     _warn_p256_ca(store, theme)
     default_days = _SIGN_DEFAULT_DAYS[kind]
     days = _parse_days(flags.get("days", str(default_days)), default=default_days)

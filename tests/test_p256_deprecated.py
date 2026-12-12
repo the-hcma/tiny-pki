@@ -70,6 +70,28 @@ def test_a_p256_csr_is_refused_and_nothing_is_issued(tmp_path: Path, capsys: Cap
     assert_that(CertificateStore(root).list_certificates(), is_(empty()))
 
 
+def test_a_refused_key_is_reported_before_any_secret_is_asked_for(
+    tmp_path: Path, capsys: CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("TINY_PKI_KEY_SECRET_FILE", raising=False)
+    root = tmp_path / "store"
+    code, _, err = _run(root, capsys, "init", "--encrypt-key", "--key-type", "ec-p256")
+    assert_that(code, is_not(equal_to(0)))
+    assert_that(err, contains_string("use ec-p384 or RSA (3072 bits or more)"))
+
+    secret = tmp_path / "secret"
+    secret.write_text("a-long-enough-passphrase-for-the-test\n")
+    secret.chmod(0o600)
+    _ok(root, capsys, "init", "--encrypt-key", "--key-secret-file", str(secret), "--key-type", "ec-p384")
+    for words in (("create", "client", "alice", "--key-type", "ec-p256"), ("sign", "client", "device", "--csr")):
+        if words[0] == "sign":
+            words = (*words, str(_csr_file(tmp_path)))
+        code, _, err = _run(root, capsys, *words)
+        assert_that(code, is_not(equal_to(0)))
+        assert_that(err, contains_string("ec-p384"))
+        assert_that(err, is_not(contains_string("secret")))
+
+
 def test_a_p256_ca_still_issues_and_says_so_each_time(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
     _legacy_ca(root, path_length=1)
