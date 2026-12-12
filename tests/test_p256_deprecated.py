@@ -49,7 +49,7 @@ def test_a_new_p256_key_is_refused_even_with_the_old_opt_in(
         _ok(root, capsys, "init", "--key-type", "ec-p384")
     code, _, err = _run(root, capsys, *words, "--key-type", "ec-p256")
     assert_that(code, is_not(equal_to(0)))
-    assert_that(err, contains_string("ec-p384"))
+    assert_that(err, contains_string("use ec-p384 or RSA (3072 bits or more)"))
     code, _, err = _run(root, capsys, *words, "--key-type", "ec-p384", "--allow-deprecated-key-type")
     assert_that(code, is_not(equal_to(0)))
     assert_that(err, contains_string("Unknown flag --allow-deprecated-key-type"))
@@ -189,7 +189,7 @@ def test_inspecting_a_p256_csr_says_it_cannot_be_signed(tmp_path: Path, capsys: 
 
 
 def test_the_library_makes_no_p256_key_and_signs_no_p256_csr(tmp_path: Path) -> None:
-    with pytest.raises(TinyPkiError, match="ec-p384"):
+    with pytest.raises(TinyPkiError, match=r"use ec-p384 or RSA \(3072 bits or more\)"):
         generate_ca_certificate("Old CA", key_type="ec-p256")  # type: ignore[arg-type]
     new_ca, new_key = generate_ca_certificate("CA", key_type="ec-p384")
     with pytest.raises(TinyPkiError, match=_REFUSAL):

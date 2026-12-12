@@ -53,7 +53,7 @@ from tiny_pki import (
 )
 from tiny_pki._certs import load_certificate
 from tiny_pki._csr import describe_public_key, is_csr_data, load_csr, requested_sans
-from tiny_pki._deprecated import P256_KEY_TYPE, p256_notice, uses_p256
+from tiny_pki._deprecated import P256_KEY_TYPE, p256_notice, removed_type_hint, uses_p256
 from tiny_pki._fsutil import write_file_atomic, write_files_atomic
 from tiny_pki.check import CertificateStatus, Status, check_certificate, check_crl, worst_status
 from tiny_pki.cli.commands import COMMAND_FLAGS
@@ -1730,7 +1730,8 @@ def _parse_key_options(flags: dict[str, str]) -> tuple[KeyType, int | None]:
     """Parse ``--key-type`` / ``--key-size``; an omitted size means the library default."""
     raw_type = flags.get("key-type", DEFAULT_KEY_TYPE).strip().lower()
     if raw_type not in KEY_TYPES:
-        raise ValueError(f"Expected --key-type in {', '.join(KEY_TYPES)}, got {flags['key-type']!r}")
+        hint = removed_type_hint(raw_type)
+        raise ValueError(f"Expected --key-type in {', '.join(KEY_TYPES)}, got {flags['key-type']!r}{hint}")
     if "key-size" not in flags:
         return raw_type, None
     if raw_type.startswith("ec-"):

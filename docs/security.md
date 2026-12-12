@@ -49,7 +49,7 @@ The CA defaults to RSA 4096 and leaves to RSA 3072 (128-bit strength); 2048 is a
 
 tiny-pki 2.0 makes no `ec-p256` keys and signs no P-256 CSR. Use `ec-p384`, or RSA of 3072 bits or more. What already exists on P-256 keeps working: a store that holds such certificates can still be listed, checked, revoked and have its CRL published, so you can find them and replace them.
 
-- `init` and `create` refuse `--key-type ec-p256`, and `sign` refuses a CSR with a P-256 key, with a message that names the replacement. The `--allow-deprecated-key-type` flag and the `TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE` variable of 1.1 are gone, and a script that passes the flag now fails on an unknown flag; remove it.
+- `init` and `create` refuse `--key-type ec-p256`, and `sign` refuses a CSR with a P-256 key, with a message that names the replacement (`ec-p384` or RSA of 3072 bits or more). The `--allow-deprecated-key-type` flag and the `TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE` variable of 1.1 are gone, and a script that passes the flag now fails on an unknown flag; remove it.
 - `check` reports a warning for every certificate on P-256, including the CA, and `check --strict` turns that into exit 1. `list`, `show` and `inspect` mark them.
 - A P-256 CA may still issue certificates (on RSA or P-384), with a warning each time. Replace it when you can: a new CA means re-issuing everything under it.
 - The Python API raises `TinyPkiError` for `key_type="ec-p256"` or a P-256 CSR. For an existing P-256 CA or certificate it emits `TinyPkiDeprecationWarning`, so a library caller that wants to refuse those can turn that warning into an error.

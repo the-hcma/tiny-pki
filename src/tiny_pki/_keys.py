@@ -1,4 +1,4 @@
-"""Internal helpers for generating, loading and signing with RSA and ECDSA (P-256, P-384) private keys."""
+"""Internal helpers for generating RSA and ECDSA P-384 private keys, and loading and signing with those and P-256."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
+from tiny_pki._deprecated import removed_type_hint
 from tiny_pki.constants import ALLOWED_KEY_SIZES, KEY_TYPES
 from tiny_pki.errors import TinyPkiError
 
@@ -75,7 +76,7 @@ def load_ca_private_key(ca_cert: x509.Certificate, ca_key_pem: bytes) -> Private
 def require_key_params(key_type: object, key_size: object, *, default_size: int) -> int | type[ec.EllipticCurve]:
     """Validate ``key_type`` / ``key_size`` and return the RSA size to use, or the curve for an EC type."""
     if key_type not in KEY_TYPES:
-        raise TinyPkiError(f"Expected key_type in {KEY_TYPES}, got {key_type!r}")
+        raise TinyPkiError(f"Expected key_type in {KEY_TYPES}, got {key_type!r}{removed_type_hint(key_type)}")
     if key_type in EC_CURVES:
         if key_size is not None:
             raise TinyPkiError(
