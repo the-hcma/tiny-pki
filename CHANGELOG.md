@@ -2,6 +2,22 @@
 
 All notable changes to tiny-pki are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Until 1.0, a minor release may change the API; such changes are called out under **Changed**.
 
+## [2.0.0](https://github.com/the-hcma/tiny-pki/compare/v1.1.0...v2.0.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* stop issuing P-256 and remove the deprecated-key opt-in ([#233](https://github.com/the-hcma/tiny-pki/issues/233))
+
+### Features
+
+* stop issuing P-256 and remove the deprecated-key opt-in ([#233](https://github.com/the-hcma/tiny-pki/issues/233)) ([c42fd65](https://github.com/the-hcma/tiny-pki/commit/c42fd6509cd87897efe59db2427c143b23636312))
+
+
+### Bug Fixes
+
+* **ci:** wait for the simple index before the post-publish pipx install ([#232](https://github.com/the-hcma/tiny-pki/issues/232)) ([16c2fd6](https://github.com/the-hcma/tiny-pki/commit/16c2fd6b5fbbdb5105accce137affebca3941b17))
+
 ## [1.1.0](https://github.com/the-hcma/tiny-pki/compare/v1.0.0...v1.1.0) (2026-12-11)
 
 ### Upgrade notes
