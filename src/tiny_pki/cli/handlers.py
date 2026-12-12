@@ -53,7 +53,7 @@ from tiny_pki import (
 )
 from tiny_pki._certs import load_certificate
 from tiny_pki._csr import describe_public_key, is_csr_data, load_csr, requested_sans
-from tiny_pki._deprecated import P256_KEY_TYPE, P256_REPLACEMENT, p256_notice, uses_p256
+from tiny_pki._deprecated import P256_KEY_TYPE, p256_notice, removed_type_hint, uses_p256
 from tiny_pki._fsutil import write_file_atomic, write_files_atomic
 from tiny_pki.check import CertificateStatus, Status, check_certificate, check_crl, worst_status
 from tiny_pki.cli.commands import COMMAND_FLAGS
@@ -67,7 +67,6 @@ CHECK_EXIT_OK = 0
 CHECK_EXIT_UNKNOWN = 3
 CHECK_EXIT_WARNING = 1
 _CHECK_KINDS = tuple(sorted(CHECK_KINDS))
-_ALLOW_DEPRECATED_ENV = "TINY_PKI_ALLOW_DEPRECATED_KEY_TYPE"
 _CHECK_SUFFIXES = frozenset({".cer", ".crl", ".crt", ".p12", ".pem", ".pfx"})
 _KEY_HOLDER = {"client": "device", "intermediate": "intermediate CA", "server": "server"}
 _SIGN_DEFAULT_DAYS = {
@@ -244,8 +243,7 @@ def _cmd_init(args: list[str], *, store: CertificateStore | None, theme: Theme) 
     encrypted_key = "encrypt-key" in flags
     if "key-secret-file" in flags and not encrypted_key:
         raise ValueError("--key-secret-file requires --encrypt-key for init")
-    if _parse_key_options(flags)[0] == P256_KEY_TYPE:
-        _require_p256_opt_in(flags, f"--key-type {P256_KEY_TYPE}", "the new CA", theme)
+    _parse_key_options(flags)  # before any secret is asked for, so a refused key type is what gets reported
     if issuer is not None:
         _warn_p256_ca(issuer, theme)
     issuer_key_secret = _issuer_key_secret(flags, issuer=issuer, theme=theme) if issuer is not None else None
@@ -438,8 +436,7 @@ def _cmd_create(args: list[str], *, store: CertificateStore | None, theme: Theme
         raise ValueError("--keep-previous / --uri-san are only supported for client certificates")
     if "no-cn-san" in opts["flags"] and not opts["multi"].get("san"):
         raise ValueError("Expected --san with --no-cn-san; without --san the CN is the only SAN")
-    if _parse_key_options(opts["flags"])[0] == P256_KEY_TYPE:
-        _require_p256_opt_in(opts["flags"], f"--key-type {P256_KEY_TYPE}", "the new certificate", theme)
+    _parse_key_options(opts["flags"])  # before any secret is asked for
     _warn_p256_ca(store, theme)
     key_secret = _key_secret(opts["flags"], store=store, theme=theme)
     default_days = DEFAULT_CLIENT_VALIDITY_DAYS if kind == "client" else DEFAULT_SERVER_VALIDITY_DAYS
@@ -523,10 +520,9 @@ def _cmd_sign(args: list[str], *, store: CertificateStore | None, theme: Theme) 
         csr_pem = csr_path.read_bytes()
     except OSError as exc:
         raise ValueError(f"Expected a readable --csr file, got {csr_path} ({exc.strerror})") from exc
-    summary = inspect_csr(csr_pem)
-    # A CSR that fails policy anyway gets that refusal, not a request for the opt-in first.
-    if summary.key_type == P256_KEY_TYPE and not summary.problems:
-        _require_p256_opt_in(flags, f"signing the P-256 CSR {csr_path}", f"the CSR {csr_path}", theme)
+    problems = inspect_csr(csr_pem).problems  # a CSR that cannot be signed is refused before any secret is asked for
+    if problems:
+        raise ValueError(f"Expected a CSR tiny-pki can sign, but {'; '.join(problems)}")
     _warn_p256_ca(store, theme)
     default_days = _SIGN_DEFAULT_DAYS[kind]
     days = _parse_days(flags.get("days", str(default_days)), default=default_days)
@@ -1367,8 +1363,6 @@ def _print_csr_summary(summary: CsrSummary, theme: Theme) -> None:
     if summary.sans:
         print(f"sans      {', '.join(summary.sans)}")
     print(f"key       {key}")
-    if summary.key_type == P256_KEY_TYPE:
-        print(theme.warn(f"warning   {p256_notice('this CSR')}; sign needs --allow-deprecated-key-type"))
     print(f"signature {summary.signature_hash or 'unknown'}")
     print(f"public key sha256 {summary.public_key_fingerprint or 'unavailable'}")
     if summary.requested_extensions:
@@ -1678,16 +1672,6 @@ def _key_label(key_type: str, key_size: int | None) -> str:
     return key_type if key_size is None else f"{key_type} {key_size}"
 
 
-def _require_p256_opt_in(flags: dict[str, str], what: str, subject: str, theme: Theme) -> None:
-    """Refuse to make a new P-256 certificate unless asked to; warn when allowed."""
-    if "allow-deprecated-key-type" not in flags and os.environ.get(_ALLOW_DEPRECATED_ENV) != "1":
-        raise ValueError(
-            f"Expected --allow-deprecated-key-type (or {_ALLOW_DEPRECATED_ENV}=1) for {what} since P-256 is "
-            f"deprecated; {P256_REPLACEMENT}"
-        )
-    print(theme.warn(f"warning: {p256_notice(subject)}"), file=sys.stderr)
-
-
 def _store_p256_notices(store: CertificateStore, entries: list[IssuedCertificate]) -> list[str]:
     notices = _chain_p256_notices(store, "the CA") if store.has_ca() else []
     for entry in entries:
@@ -1751,7 +1735,8 @@ def _parse_key_options(flags: dict[str, str]) -> tuple[KeyType, int | None]:
     """Parse ``--key-type`` / ``--key-size``; an omitted size means the library default."""
     raw_type = flags.get("key-type", DEFAULT_KEY_TYPE).strip().lower()
     if raw_type not in KEY_TYPES:
-        raise ValueError(f"Expected --key-type in {', '.join(KEY_TYPES)}, got {flags['key-type']!r}")
+        hint = removed_type_hint(raw_type)
+        raise ValueError(f"Expected --key-type in {', '.join(KEY_TYPES)}, got {flags['key-type']!r}{hint}")
     if "key-size" not in flags:
         return raw_type, None
     if raw_type.startswith("ec-"):

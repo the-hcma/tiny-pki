@@ -1,4 +1,4 @@
-"""ECDSA P-256 and P-384 keys alongside RSA for CA and leaf issuance (issues #33 and #223)."""
+"""ECDSA P-384 keys alongside RSA for CA and leaf issuance (issues #33, #223 and #225)."""
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 
@@ -34,11 +34,11 @@ from tiny_pki import (
 from tiny_pki.cli.main import main
 from tiny_pki.store import CertificateStore
 
-_EC_CA = generate_ca_certificate("EC CA", key_type="ec-p256")
 _RSA_CA = generate_ca_certificate("RSA CA", key_size=2048)
 _P384_CA = generate_ca_certificate("P-384 CA", key_type="ec-p384")
-_CAS: dict[KeyType, tuple[bytes, bytes]] = {"ec-p256": _EC_CA, "ec-p384": _P384_CA, "rsa": _RSA_CA}
-_CURVES = {"ec-p256": ec.SECP256R1, "ec-p384": ec.SECP384R1}
+_EC_CA = _P384_CA
+_CAS: dict[KeyType, tuple[bytes, bytes]] = {"ec-p384": _P384_CA, "rsa": _RSA_CA}
+_CURVES = {"ec-p384": ec.SECP384R1}
 _PAIRS: list[tuple[KeyType, KeyType]] = [(ca, leaf) for ca in KEY_TYPES for leaf in KEY_TYPES]
 
 
@@ -79,19 +79,18 @@ def test_default_key_type_is_rsa() -> None:
     assert_that(key.key_size, equal_to(DEFAULT_LEAF_KEY_SIZE))
 
 
-def test_ec_ca_is_self_signed_with_ecdsa_sha256() -> None:
+def test_ec_ca_is_self_signed_with_ecdsa_sha384() -> None:
     cert = _cert(_EC_CA[0])
-    _assert_key(_EC_CA[0], "ec-p256")
-    assert_that(cert.signature_algorithm_oid, equal_to(SignatureAlgorithmOID.ECDSA_WITH_SHA256))
+    _assert_key(_EC_CA[0], "ec-p384")
+    assert_that(cert.signature_algorithm_oid, equal_to(SignatureAlgorithmOID.ECDSA_WITH_SHA384))
     cert.verify_directly_issued_by(cert)
     usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
     assert_that((usage.key_cert_sign, usage.crl_sign), equal_to((True, True)))
     assert_that(serialization.load_pem_private_key(_EC_CA[1], None), instance_of(ec.EllipticCurvePrivateKey))
 
 
-def test_a_p384_signer_uses_sha384_and_the_others_sha256() -> None:
+def test_a_p384_signer_uses_sha384_and_rsa_sha256() -> None:
     expected = {
-        "ec-p256": SignatureAlgorithmOID.ECDSA_WITH_SHA256,
         "ec-p384": SignatureAlgorithmOID.ECDSA_WITH_SHA384,
         "rsa": SignatureAlgorithmOID.RSA_WITH_SHA256,
     }
@@ -152,7 +151,7 @@ def test_pkcs12_bundles_either_key_type(ca_type: KeyType, leaf_type: KeyType) ->
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"key_type": "ec-p256", "key_size": 2048}, "no key_size with key_type 'ec-p256'"),
+        ({"key_type": "ec-p256"}, "Expected key_type in"),
         ({"key_type": "ec-p384", "key_size": 2048}, "no key_size with key_type 'ec-p384'"),
         ({"key_type": "ed25519"}, "Expected key_type in"),
         ({"key_size": 1024}, "Expected key_size in"),
@@ -194,10 +193,10 @@ def test_store_issues_ec_leaves(tmp_path: Path) -> None:
     store = CertificateStore(tmp_path / "store")
     store.write_ca(*_EC_CA)
     store.publish_crl()
-    client = store.issue_client("alice", key_type="ec-p256")
-    server = store.issue_server("api.home", ["api.home"], key_type="ec-p256")
+    client = store.issue_client("alice", key_type="ec-p384")
+    server = store.issue_server("api.home", ["api.home"], key_type="ec-p384")
     for entry in (client, server):
-        _assert_key(store.read_certificate_pem(entry), "ec-p256")
+        _assert_key(store.read_certificate_pem(entry), "ec-p384")
     store.revoke("alice")
     crl_pem = store.read_crl()
     assert crl_pem is not None
@@ -207,13 +206,13 @@ def test_store_issues_ec_leaves(tmp_path: Path) -> None:
 
 def test_cli_ec_ca_and_mixed_leaves(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     root = tmp_path / "store"
-    _run(root, "init", "--cn", "EC CLI CA", "--key-type", "ec-p256", "--allow-deprecated-key-type", capsys=capsys)
-    _run(root, "create", "client", "alice", "--key-type", "ec-p256", "--allow-deprecated-key-type", capsys=capsys)
-    _run(root, "create", "server", "api.home", "--key-type", "EC-P256", "--allow-deprecated-key-type", capsys=capsys)
+    _run(root, "init", "--cn", "EC CLI CA", "--key-type", "ec-p384", capsys=capsys)
+    _run(root, "create", "client", "alice", "--key-type", "ec-p384", capsys=capsys)
+    _run(root, "create", "server", "api.home", "--key-type", "EC-P384", capsys=capsys)
     _run(root, "create", "client", "bob", "--key-type", "rsa", "--key-size", "2048", capsys=capsys)
     store = CertificateStore(root)
-    _assert_key(store.read_ca()[0], "ec-p256")
-    for name, key_type in (("alice", "ec-p256"), ("api.home", "ec-p256"), ("bob", "rsa")):
+    _assert_key(store.read_ca()[0], "ec-p384")
+    for name, key_type in (("alice", "ec-p384"), ("api.home", "ec-p384"), ("bob", "rsa")):
         entry = store.get_certificate(name)
         assert entry is not None
         _assert_key(store.read_certificate_pem(entry), key_type)  # type: ignore[arg-type]
@@ -222,9 +221,9 @@ def test_cli_ec_ca_and_mixed_leaves(tmp_path: Path, capsys: CaptureFixture[str])
 @pytest.mark.parametrize(
     ("words", "message"),
     [
-        (("init", "--key-type", "ec-p256", "--key-size", "2048"), "no --key-size with --key-type ec-p256"),
+        (("init", "--key-type", "ec-p256"), "Expected --key-type in rsa, ec-p384"),
         (("init", "--key-type", "ec-p384", "--key-size", "2048"), "no --key-size with --key-type ec-p384"),
-        (("init", "--key-type", "dsa"), "Expected --key-type in rsa, ec-p256, ec-p384"),
+        (("init", "--key-type", "dsa"), "Expected --key-type in rsa, ec-p384"),
         (("init", "--key-size", "big"), "whole number for --key-size"),
         (("init", "--key-size", "1024"), "Expected key_size in"),
     ],
@@ -242,7 +241,7 @@ def test_cli_create_rejects_key_size_with_ec(tmp_path: Path, capsys: CaptureFixt
     root = tmp_path / "store"
     _run(root, "init", "--key-type", "ec-p384", capsys=capsys)
     _, err = _run(
-        root, "create", "client", "alice", "--key-type", "ec-p256", "--key-size", "2048", capsys=capsys, expect_ok=False
+        root, "create", "client", "alice", "--key-type", "ec-p384", "--key-size", "2048", capsys=capsys, expect_ok=False
     )
-    assert_that(err, contains_string("no --key-size with --key-type ec-p256"))
+    assert_that(err, contains_string("no --key-size with --key-type ec-p384"))
     assert_that(CertificateStore(root).get_certificate("alice"), equal_to(None))
