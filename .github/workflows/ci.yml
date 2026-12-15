@@ -4,11 +4,6 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review, edited]
 
-  push:
-    branches-ignore:
-      - main
-      - '**/graphite-base/**'
-      - 'gh-readonly-queue/**'
   merge_group:
   workflow_dispatch:
 
@@ -55,20 +50,6 @@ jobs:
             exit 0
           fi
 
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            BRANCH="${GITHUB_REF#refs/heads/}"
-            PR_COUNT=0
-            if count="$(gh pr list --repo "$GITHUB_REPOSITORY" \
-                --head "$BRANCH" --state open \
-                --json number --jq 'length' 2>/dev/null)"; then
-              PR_COUNT="$count"
-            fi
-            if [[ "$PR_COUNT" -gt 0 ]]; then
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              echo "Push CI skipped: open PR exists; pull_request handles this push"
-              exit 0
-            fi
-          fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
   python-static:
