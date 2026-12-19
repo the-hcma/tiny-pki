@@ -53,11 +53,12 @@ jobs:
 
       - id: set-skip
         env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.head_ref || github.ref_name }}
           PR_STATE: ${{ steps.pr-state.outputs.state }}
         run: |
-          if [[ "$HEAD_REF" == gtmq_merge_* ]] || [[ "$PR_STATE" == "MERGED" ]]; then
+          # Skip when the PR is already merged — a stack rebase can push a commit to the
+          # next branch after a merge lands, which would otherwise trigger a redundant CI
+          # run on an already-validated diff.
+          if [[ "$PR_STATE" == "MERGED" ]]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
